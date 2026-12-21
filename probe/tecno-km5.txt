@@ -1,0 +1,75 @@
+smile — Camera2 capability probe
+============================================================
+device       : TECNO TECNO KM5 (TECNO-KM5)
+android      : 15 (API 35)
+board / soc  : TECNO-KM5 / mt6768
+abis         : arm64-v8a
+
+camera ids   : 0, 1
+
+------------------------------------------------------------
+CAMERA 0
+------------------------------------------------------------
+  facing                : BACK
+  HARDWARE_LEVEL        : FULL   <<< the gate
+  capabilities          : BACKWARD_COMPATIBLE, MANUAL_SENSOR, MANUAL_POST_PROCESSING, READ_SENSOR_SETTINGS, RAW, BURST_CAPTURE
+
+  -- manual control --
+  exposure time range   : 0.1 ms .. 30000.0 ms
+  sensitivity range     : [100, 16000]
+  AE compensation range : [-20, 20]
+  AE compensation step  : 1/10  (= 0.1 EV)
+  => bracketing span    : -2.0 .. 2.0 EV
+  SYNC_MAX_LATENCY      : PER_FRAME_CONTROL (best)
+
+  -- post-processing control --
+  noise reduction modes : OFF, FAST, HIGH_QUALITY, MINIMAL
+  edge modes            : OFF, FAST, HIGH_QUALITY
+  tonemap modes         : CONTRAST_CURVE, FAST, HIGH_QUALITY
+  max tonemap curve pts : 101
+
+  -- resolution --
+  sensor pixel array    : 4096x3072 (12.6 MP)
+  max JPEG              : 4064x3048 (12.4 MP)  [34 sizes]
+  max YUV_420_888       : 4064x3048 (12.4 MP)  [34 sizes]
+  max PRIVATE           : 4064x3048 (12.4 MP)  [34 sizes]
+  max RAW_SENSOR        : 4096x3072 (12.6 MP)  [1 sizes]
+  => JPEG vs pixel array: 0.98x (full-res available)
+
+------------------------------------------------------------
+CAMERA 1
+------------------------------------------------------------
+  facing                : FRONT
+  HARDWARE_LEVEL        : FULL   <<< the gate
+  capabilities          : BACKWARD_COMPATIBLE, MANUAL_SENSOR, MANUAL_POST_PROCESSING, READ_SENSOR_SETTINGS, RAW, BURST_CAPTURE
+
+  -- manual control --
+  exposure time range   : 0.1 ms .. 200.0 ms
+  sensitivity range     : [100, 2400]
+  AE compensation range : [-20, 20]
+  AE compensation step  : 1/10  (= 0.1 EV)
+  => bracketing span    : -2.0 .. 2.0 EV
+  SYNC_MAX_LATENCY      : PER_FRAME_CONTROL (best)
+
+  -- post-processing control --
+  noise reduction modes : OFF, FAST, HIGH_QUALITY, MINIMAL
+  edge modes            : OFF, FAST, HIGH_QUALITY
+  tonemap modes         : CONTRAST_CURVE, FAST, HIGH_QUALITY
+  max tonemap curve pts : 101
+
+  -- resolution --
+  sensor pixel array    : 3264x2448 (8.0 MP)
+  max JPEG              : 3264x2448 (8.0 MP)  [30 sizes]
+  max YUV_420_888       : 3264x2448 (8.0 MP)  [30 sizes]
+  max PRIVATE           : 3264x2448 (8.0 MP)  [30 sizes]
+  max RAW_SENSOR        : 3264x2448 (8.0 MP)  [1 sizes]
+  => JPEG vs pixel array: 1.00x (full-res available)
+
+============================================================
+Decoded for the plan:
+  GPU shader pipeline   : YES (always available)
+  AE-comp bracketing    : YES
+  manual sensor control : YES
+  manual post-process   : YES
+  RAW / DNG             : YES
+  burst capture         : YES

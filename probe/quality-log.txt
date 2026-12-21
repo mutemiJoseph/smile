@@ -1,0 +1,98 @@
+t_s,render_avg_ms,render_p95_ms,fps,frames,tier,reason
+2,10.43,64.83,32.4,20,full,wbR=1.000 wbB=1.000 |  | 
+3,8.57,15.08,31.0,50,full,wbR=1.002 wbB=0.998 |  | 
+4,7.76,12.80,31.1,80,full,wbR=1.002 wbB=0.998 |  | 
+5,7.45,10.86,25.9,110,full,wbR=1.008 wbB=0.995 |  | 
+6,8.20,14.85,30.4,140,full,wbR=1.012 wbB=0.994 |  | 
+7,8.12,14.85,29.6,170,full,wbR=1.012 wbB=0.994 |  | 
+8,5.81,9.03,27.0,200,reduced,wbR=1.015 wbB=0.994 |  | 
+9,5.81,9.75,26.7,230,reduced,wbR=1.016 wbB=0.993 |  | 
+10,5.59,8.98,26.6,260,reduced,wbR=1.016 wbB=0.993 |  | 
+11,5.56,8.97,30.1,290,reduced,wbR=1.018 wbB=0.993 |  | 
+12,5.65,8.07,31.5,320,reduced,wbR=1.019 wbB=0.993 |  | 
+13,5.63,8.87,31.5,350,reduced,wbR=1.019 wbB=0.993 |  | 
+14,6.14,9.20,33.7,380,reduced,wbR=1.020 wbB=0.992 |  | 
+15,6.11,9.56,29.6,410,reduced,wbR=1.021 wbB=0.992 |  | 
+16,6.18,9.56,31.9,440,reduced,wbR=1.021 wbB=0.992 |  | 
+17,6.29,9.56,30.0,470,reduced,wbR=1.021 wbB=0.993 |  | 
+18,6.59,9.85,34.8,500,reduced,wbR=1.021 wbB=0.993 |  | 
+19,6.71,9.85,27.9,530,reduced,wbR=1.021 wbB=0.993 |  | 
+20,6.22,9.03,32.2,560,reduced,wbR=1.022 wbB=0.993 |  | 
+21,6.01,8.96,28.3,590,reduced,wbR=1.022 wbB=0.993 |  | 
+22,6.08,8.96,32.2,620,reduced,wbR=1.022 wbB=0.993 |  | 
+23,6.29,9.98,30.3,650,reduced,wbR=1.022 wbB=0.993 |  | 
+24,6.18,9.01,29.8,680,reduced,wbR=1.022 wbB=0.993 |  | 
+25,6.10,8.66,28.0,710,reduced,wbR=1.022 wbB=0.993 |  | 
+26,5.80,7.97,33.1,740,reduced,wbR=1.022 wbB=0.993 |  | 
+27,5.91,8.66,30.7,770,reduced,wbR=1.022 wbB=0.993 |  | 
+28,5.96,8.72,32.0,800,reduced,wbR=1.022 wbB=0.993 |  | 
+29,6.17,9.06,30.8,830,reduced,wbR=1.022 wbB=0.993 |  | 
+30,6.00,8.41,30.9,860,reduced,wbR=1.022 wbB=0.993 |  | 
+31,6.03,9.03,32.9,890,reduced,wbR=1.022 wbB=0.993 |  | 
+32,5.92,8.68,33.2,920,reduced,wbR=1.022 wbB=0.993 |  | 
+33,6.07,9.28,33.3,950,reduced,wbR=1.022 wbB=0.993 |  | 
+34,6.56,9.67,27.2,980,reduced,wbR=1.022 wbB=0.993 |  | 
+35,6.94,9.67,30.9,1010,reduced,wbR=1.022 wbB=0.992 |  | 
+36,7.61,9.76,33.5,1040,reduced,wbR=1.008 wbB=0.997 |  | 
+37,7.35,8.86,31.7,1070,reduced,wbR=1.008 wbB=0.997 |  | 
+38,7.72,10.14,31.9,1100,reduced,wbR=0.993 wbB=0.985 |  | 
+39,7.77,9.67,29.2,1130,reduced,wbR=0.946 wbB=0.928 |  | 
+40,8.15,9.92,28.2,1160,reduced,wbR=0.946 wbB=0.928 |  | 
+41,8.16,9.92,29.8,1190,reduced,wbR=0.963 wbB=0.944 |  | 
+42,8.11,9.92,31.0,1220,reduced,wbR=0.979 wbB=0.958 |  | 
+43,7.84,9.69,29.6,1250,reduced,wbR=0.979 wbB=0.958 |  | 
+44,7.91,9.69,30.2,1280,reduced,wbR=0.990 wbB=0.969 |  | 
+46,8.02,10.69,28.6,1310,reduced,wbR=0.998 wbB=0.978 |  | 
+47,8.18,10.69,29.5,1340,reduced,wbR=0.998 wbB=0.978 |  | 
+48,8.04,10.26,29.3,1370,reduced,wbR=1.005 wbB=0.984 |  | 
+49,7.96,9.76,27.2,1400,reduced,wbR=1.009 wbB=0.988 |  | 
+50,8.01,10.01,31.5,1430,reduced,wbR=1.009 wbB=0.988 |  | 
+51,7.94,10.07,32.2,1460,reduced,wbR=1.013 wbB=0.992 |  | 
+52,7.88,9.75,30.3,1490,reduced,wbR=1.016 wbB=0.995 |  | 
+53,7.78,9.75,29.7,1520,reduced,wbR=1.016 wbB=0.995 |  | 
+54,7.68,9.69,29.9,1550,reduced,wbR=1.018 wbB=0.996 |  | 
+55,7.58,9.86,31.5,1580,reduced,wbR=1.019 wbB=0.998 |  | 
+56,7.68,10.02,30.1,1610,reduced,wbR=1.019 wbB=0.998 |  | 
+57,7.79,10.16,28.4,1640,reduced,wbR=1.020 wbB=0.999 |  | 
+58,7.81,10.28,31.5,1670,reduced,wbR=1.021 wbB=1.000 |  | 
+59,7.68,10.26,31.5,1700,reduced,wbR=1.021 wbB=1.000 | bracketing 3 exposures… | 
+60,7.55,10.26,28.4,1730,reduced,wbR=1.021 wbB=1.000 | bracketing 3 exposures… | 
+61,7.88,12.25,30.0,1750,reduced,wbR=1.021 wbB=1.000 | bracketing 3 exposures… | 
+62,8.12,12.25,28.3,1780,reduced,wbR=1.025 wbB=1.009 | bracketing 3 exposures… | 
+63,8.28,14.27,23.7,1810,reduced,wbR=1.024 wbB=1.009 | bracketing 3 exposures… | 
+64,8.21,13.32,21.6,1830,reduced,wbR=1.024 wbB=1.009 | bracketing 3 exposures… | 
+66,5.66,7.05,32.7,1890,global only,wbR=1.024 wbB=1.007 | bracketing 3 exposures… | 
+67,5.66,7.05,32.7,1890,global only,wbR=1.024 wbB=1.007 | swept 8 tunings | bracket 2.5 / 20.0 / 46.0 ms
+68,5.66,7.05,32.7,1890,global only,wbR=1.024 wbB=1.007 | swept 8 tunings | bracket 2.5 / 20.0 / 46.0 ms
+69,6.63,20.55,29.9,1900,global only,wbR=1.020 wbB=1.007 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+70,6.26,9.17,27.4,1930,global only,wbR=1.020 wbB=1.007 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+71,6.13,9.17,30.2,1960,global only,wbR=1.020 wbB=1.007 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+72,5.78,7.13,30.3,1990,global only,wbR=1.021 wbB=1.006 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+73,5.83,7.17,30.5,2020,global only,wbR=1.021 wbB=1.006 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+74,5.91,7.17,30.8,2050,global only,wbR=1.022 wbB=1.005 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+75,5.81,6.87,30.2,2080,global only,wbR=1.022 wbB=1.004 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+76,6.19,9.61,29.4,2110,global only,wbR=1.022 wbB=1.004 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+77,6.40,9.61,27.0,2140,global only,wbR=1.023 wbB=1.003 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+78,6.45,9.61,30.5,2170,global only,wbR=1.023 wbB=1.003 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+79,6.09,7.97,29.6,2200,global only,wbR=1.023 wbB=1.003 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+81,5.99,7.36,30.2,2230,global only,wbR=1.024 wbB=1.002 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+82,5.96,7.07,27.1,2260,global only,wbR=1.024 wbB=1.002 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+83,6.08,9.25,30.8,2290,global only,wbR=1.024 wbB=1.002 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+84,6.14,9.25,30.2,2320,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+85,6.13,9.25,28.6,2350,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+86,6.00,7.50,28.5,2380,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+87,5.76,7.40,29.1,2410,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+88,5.66,7.19,28.4,2440,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+89,5.64,6.99,31.9,2470,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+90,5.77,7.86,26.7,2500,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+91,5.89,8.19,29.4,2530,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+92,5.86,8.09,27.0,2560,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+93,5.85,8.09,30.1,2590,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+94,6.01,8.86,30.1,2620,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+95,6.02,8.86,28.8,2650,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+96,5.98,8.74,29.5,2680,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+97,5.71,7.28,29.1,2710,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+98,5.72,7.28,27.7,2740,global only,wbR=1.024 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+99,5.72,7.18,26.7,2770,global only,wbR=1.023 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+100,5.86,8.23,28.0,2800,global only,wbR=1.023 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
+101,5.99,7.53,27.1,2830,global only,wbR=1.023 wbB=1.001 | saved fused 3048x4064 | bracket 2.5 / 20.0 / 46.0 ms
