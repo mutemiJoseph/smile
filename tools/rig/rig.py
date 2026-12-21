@@ -72,7 +72,7 @@ def ss(a,b,x):
 
 def nightness(ev, dark): return ss(5.0,1.5,ev)*ss(0.15,0.45,dark)
 
-def wb_estimate(grid, ev100, blackk=0.30, P=6.0, STRENGTH=0.25, WARM_KEEP=0.3, MAX_LIFT=1.4, warmth=0.01):
+def wb_estimate(grid, ev100, blackk=0.75, P=6.0, STRENGTH=0.25, WARM_KEEP=0.3, MAX_LIFT=1.4, warmth=0.01):
     px = grid.reshape(-1,4)[:,:3]/255.0; total = len(px)
     y = px@np.array([.2126,.7152,.0722])
     clipped = np.mean(px.max(1) > 0.96); dark = np.mean(y < 0.06)
@@ -91,10 +91,10 @@ def wb_estimate(grid, ev100, blackk=0.30, P=6.0, STRENGTH=0.25, WARM_KEEP=0.3, M
     key = math.exp(np.log(np.maximum(ls[int(total*.05):int(total*.95)],1e-4)).mean())
     p98 = max(ls[int(total*.98)],1e-3)
     n = nightness(ev100, dark)
-    target = 0.16-(0.16-0.055)*n
+    target = 0.135-(0.135-0.055)*n
     ev = math.log2(target/key); ev = min(ev, math.log2(2.4/p98))
     ev = min(max(ev,-1.0), MAX_LIFT*(1-n)+0.8*n)
-    black = min(max(ls[int(total*(0.005+0.025*n))]*(blackk+0.5*n),0.0),0.02+0.02*n)
+    black = min(max(ls[int(total*(0.005+0.025*n))]*(blackk+0.2*n),0.0),0.02+0.02*n)
     hi = min(max((ls[min(int(total*0.995),total-1)]-black)/(1-black),0.02),1.0)
     yCap = ls[int(total*.92)]
     sel = (ly>=0.004)&(ly<=yCap)
@@ -111,10 +111,10 @@ def wb_estimate(grid, ev100, blackk=0.30, P=6.0, STRENGTH=0.25, WARM_KEEP=0.3, M
         r*=1+warm; b*=1-warm*0.8
     return dict(gainR=r, gainB=b, ev=ev, black=black, hi=hi, clip=clipped, dark=dark, haze=haze, hazeA=hazeA, key=key)
 
-BASE = dict(contrast=1.25, shoulder=0.86, midOut=0.225, gainR=1.015, gainG=1.0, gainB=0.95,
-            saturation=1.12, satShadow=0.70, satHigh=1.0, dehaze=1.0, vegVibrance=0.6,
-            fade=0.0, vignette=0.0, grain=0.0, clarity=0.16, sharpen=0.32, chromaNr=0.85, lumaNr=1.0,
-            ltmStrength=0.48, ltmShadow=0.65, ltmHighlight=0.40, definition=0.35, vibrance=0.35)
+BASE = dict(contrast=1.18, shoulder=0.86, midOut=0.225, gainR=1.0, gainG=1.0, gainB=1.0,
+            saturation=1.04, satShadow=0.70, satHigh=1.0, dehaze=1.0, vegVibrance=0.6,
+            fade=0.0, vignette=0.0, grain=0.0, clarity=0.10, sharpen=0.12, chromaNr=0.85, lumaNr=1.0,
+            ltmStrength=0.48, ltmShadow=0.30, ltmHighlight=0.40, definition=0.15, vibrance=0.12)
 
 def film(contrast, shoulder, midOut, ev, white_lin=0.0):
     full = max(2.0**ev, 1.0)
@@ -139,7 +139,7 @@ def process(rig, rgb, ev100=6.0, iso=400, frames=1, vendor_nr=None, over=None, e
     rig.run(rig.prog(rig.wb_vert, rig.wb_red1), t1, uTex=src, uTexMatrix=IDENT, uTexel=(1/w,1/h))
     rig.run(rig.prog(rig.wb_vert, rig.wb_red2), t2, uTex=t1, uTexel=(1/midW,1/midH))
     grid = np.frombuffer(t2.read(), np.uint8).reshape(32,32,4)
-    sc = wb_estimate(grid, ev100, p.get('blackk',0.30))
+    sc = wb_estimate(grid, ev100, p.get('blackk',0.75))
     # effective()
     if vendor_nr is None: vendor_nr = iso > 160
     if vendor_nr: p['lumaNr'] *= 0.35
@@ -173,7 +173,7 @@ def process(rig, rgb, ev100=6.0, iso=400, frames=1, vendor_nr=None, over=None, e
         uLtmStrength=p['ltmStrength'], uLtmShadow=p['ltmShadow'], uLtmHighlight=p['ltmHighlight'],
         uClarity=p['clarity'], uSharpen=p['sharpen']*(1.0 if frames>=2 else 0.6), uDefinition=p['definition']*(1.0 if frames>=3 else 0.8 if frames==2 else 0.35), uVibrance=p['vibrance'], uNoise=noise_floor(iso)*(max(1/math.sqrt(frames),0.6) if frames>1 else 1.0), uChromaNr=p['chromaNr'],
         uLumaNr=p['lumaNr'], uSrcTexel=(1/w,1/h), uChromaTexel=(1/cw,1/ch),
-        uFilm=film(p['contrast'], p['shoulder'], p['midOut'], ev, (round(sc['hi']*2**ev*p.get('headroom',1.18)/0.01)*0.01) if p.get('autowhite',1) else 0.0), uExposure=2.0**ev,
+        uFilm=film(p['contrast'], p['shoulder'], p['midOut'], ev, (round(sc['hi']*2**ev*p.get('headroom',1.30)/0.01)*0.01) if p.get('autowhite',1) else 0.0), uExposure=2.0**ev,
         uBlack=min(max(black,0),0.2), uWb=(disp(gainR), disp(p['gainG']), disp(gainB)),
         uSat=(p['satShadow']*k, p['saturation'], p['satHigh']*k), uHaze=sc['haze']*p['dehaze'],
         uHazeA=tuple(float(x) for x in sc['hazeA']), uVeg=p['vegVibrance'], uSink=0.0, uMono=(.2126,.7152,.0722),

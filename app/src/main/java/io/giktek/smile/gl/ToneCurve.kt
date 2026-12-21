@@ -43,7 +43,9 @@ object ToneCurve {
         // iPhone-style rendering of the same bedroom (dark clothes 42/255, walls
         // ~210, p1 7, p99 239), together with the scene white point and the
         // gentler black level in WhiteBalance.
-        val contrast: Float = 1.25f,
+        // Pass 3 (Dec 21, after the second device test): 1.18, a gentle S. Passes
+        // 1 and 2 were tuned on simulated input and did not survive real frames.
+        val contrast: Float = 1.18f,
         /** Shoulder strength. <1 lengthens the highlight roll-off. */
         val shoulder: Float = 0.86f,
         /**
@@ -80,7 +82,11 @@ object ToneCurve {
              */
             // Blue 0.91 -> 0.95: on device the walls of an indoor shot came out
             // cream-yellow (R/B 1.32, G/B 1.17) against the reference's 1.20 / 1.11.
-            val BASELINE = Shape(gainR = 1.015f, gainG = 1.0f, gainB = 0.95f)
+            // Pass 3: no built-in yellow lean at all. On device the walls of a lamp-lit
+            // room came out R/B 1.36, G/B 1.23 and even the black-and-white carpet
+            // read yellow; the HAL's own white balance already carries the room's
+            // warmth, so the baseline adds none.
+            val BASELINE = Shape(gainR = 1.0f, gainG = 1.0f, gainB = 1.0f)
         }
     }
 

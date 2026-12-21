@@ -295,7 +295,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
         // the brightest real content lands just under white, with ~10% headroom
         // for the shoulder. Only with auto exposure; Pro's manual exposure keeps
         // the fixed mapping so its ISO and shutter mean what they say.
-        val white = if (autoKey) q(wb.highLevel * Math.pow(2.0, ev.toDouble()).toFloat() * 1.18f, 0.01f) else 0f
+        val white = if (autoKey) q(wb.highLevel * Math.pow(2.0, ev.toDouble()).toFloat() * 1.30f, 0.01f) else 0f
         return pe.copy(tone = pe.tone.copy(
             gainR = if (autoWhiteBalance) pe.tone.gainR * q(wb.gainR, 0.004f) else pe.tone.gainR,
             gainB = if (autoWhiteBalance) pe.tone.gainB * q(wb.gainB, 0.004f) else pe.tone.gainB,

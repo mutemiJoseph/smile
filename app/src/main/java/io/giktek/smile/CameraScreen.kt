@@ -135,9 +135,10 @@ enum class BindMode(val label: String) {
 private fun <T> ExtendableBuilder<T>.applyCaptureTuning(caps: CameraCapabilities?) {
     val ext = Camera2Interop.Extender(this)
 
-    if (caps?.canDisableVendorEdge == true) {
-        ext.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_OFF)
-    }
+    // Pass 3: the HAL's own edge enhancement stays on. With it off, every photo
+    // depended on our sharpening of a raw, noisy frame, and on device that read
+    // softer and grainier than the stock camera. Our look now finishes the HAL's
+    // rendering rather than replacing it.
     if (caps != null && CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in caps.noiseReductionModes) {
         ext.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE,
             CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
@@ -160,7 +161,9 @@ private fun <T> ExtendableBuilder<T>.applyCaptureTuning(caps: CameraCapabilities
      */
     val step = caps?.aeCompensationStepEv ?: 0.0
     if (step > 0.0) {
-        val steps = Math.round(-0.9 / step).toInt()
+        // Pass 3: -0.9 -> -0.5 EV. Every stop under is a stop of noise lifted back
+        // up afterwards; -0.5 still keeps most highlights the stock camera clips.
+        val steps = Math.round(-0.5 / step).toInt()
             .coerceIn(caps!!.aeCompensationRange.first, caps.aeCompensationRange.last)
         ext.setCaptureRequestOption(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
     }
@@ -546,6 +549,7 @@ fun CameraScreen(
 
     /** Fallback: one frame, the look applied. What we shipped before fusion existed. */
     fun shootSingle(ic: ImageCapture, stamp: Long) {
+        val keepOriginals = settings.saveOriginals
         // Callback on the save thread: the JPEG decode used to run on the UI thread.
         ic.takePicture(saveExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
@@ -555,6 +559,7 @@ fun CameraScreen(
                         ByteArray(b.remaining()).also { b.get(it) } }
                     image.close()
                     released()
+                    if (keepOriginals) PhotoStore.saveJpegBytes(context, bytes, "smile_${stamp}_in1.jpg")
                     val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         ?: return failed("Decode failed")
                     saveTo(decoded, rot, stamp, "1raw")
@@ -613,6 +618,9 @@ fun CameraScreen(
             released()   // burst is in: the phone may move now
             if (showProgress) shotStatus = "Merging"
             if (shots.isEmpty()) { failed("Capture failed"); return@launch }
+            if (settings.saveOriginals) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                shots.forEachIndexed { i, b -> PhotoStore.saveJpegBytes(context, b, "smile_${stamp}_in${i + 1}.jpg") }
+            }
 
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 // 2. Reference = the sharpest frame, judged on a quick 1/4-size decode.
@@ -1307,6 +1315,8 @@ fun CameraScreen(
  * texture. Anything dimmer: HIGH_QUALITY, and our own luma NR steps back so the
  * two do not stack into watercolour.
  */
+private const val KEEP_VENDOR_PROCESSING = true
+
 private class VendorNr(private val processor: GlPassthroughProcessor) {
     private var options: RequestOptions? = null
     @Volatile private var on = true
@@ -1318,11 +1328,14 @@ private class VendorNr(private val processor: GlPassthroughProcessor) {
             CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in caps.noiseReductionModes
         on = true
         processor.vendorNr = true
-        o.set(CaptureRequest.EDGE_MODE, if (caps?.canDisableVendorEdge == true) CameraMetadata.EDGE_MODE_OFF else null)
+        // Pass 3: the vendor's edge enhancement and noise reduction stay at their
+        // defaults (NR high quality at every ISO). Switching them off made Smile's
+        // photos grainier and softer than the stock camera's on a real device.
+        o.set(CaptureRequest.EDGE_MODE, null)
     }
 
     fun onIso(iso: Int) {
-        if (!supported) return
+        if (!supported || KEEP_VENDOR_PROCESSING) return
         val want = when {
             on && iso < 160 -> false
             !on && iso > 250 -> true

@@ -77,6 +77,44 @@ object PhotoStore {
         return Saved(uri, name)
     }
 
+    /**
+     * Saves JPEG bytes exactly as given - no decode, no re-encode - so the camera's
+     * own EXIF (ISO, exposure time, white balance) survives. Used for the untouched
+     * frames behind a photo, which are what the look is tuned against.
+     */
+    fun saveJpegBytes(context: Context, bytes: ByteArray, name: String, album: String = "smile-originals"): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/$album")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+                values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), album)
+                if (!dir.exists() && !dir.mkdirs()) return false
+                val f = File(dir, name)
+                FileOutputStream(f).use { it.write(bytes) }
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    @Suppress("DEPRECATION")
+                    put(MediaStore.Images.Media.DATA, f.absolutePath)
+                }
+                context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                true
+            }
+        }.getOrElse { Log.e(TAG, "original save failed", it); false }
+    }
+
     @Suppress("DEPRECATION") // the public-directory path is correct below API 29
     private fun saveLegacy(context: Context, bmp: Bitmap, name: String, quality: Int): Saved? {
         val dir = File(Environment.getExternalStoragePublicDirectory(

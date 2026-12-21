@@ -76,7 +76,9 @@ class WhiteBalance {
          */
         fun keyTarget(ev100: Double, darkFraction: Float): Double {
             val n = nightness(ev100.toFloat(), darkFraction)
-            return 0.16 - (0.16 - 0.055) * n
+            // Pass 3: 0.16 -> 0.135. A lamp-lit room came out at median 119/255 on
+            // device against ~94 for the iPhone-style reference of the same room.
+            return 0.135 - (0.135 - 0.055) * n
         }
 
         private const val VERTEX = """
@@ -473,7 +475,7 @@ class WhiteBalance {
         // veil and the noise floor go to black instead of grey.
         // 0.85 -> 0.30 of the darkest half-percent (Dec 21): at 0.85 the black
         // point sat on the darkest real content and dark clothing went to 0/255.
-        val black = (lumaSorted[(total * (0.005 + 0.025 * n)).toInt()] * (0.30 + 0.5 * n))
+        val black = (lumaSorted[(total * (0.005 + 0.025 * n)).toInt()] * (0.75 + 0.2 * n))
             .coerceIn(0.0, 0.02 + 0.02 * n)
 
         // Brightest real content (99.5th percentile, linear), above the black level:

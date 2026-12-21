@@ -230,3 +230,18 @@ Each criterion is checked on a fixed scene set (§5), against an iPhone shot of 
   white point from the 99.5th percentile (+18% headroom), blue gain 0.95 (was 0.91),
   saturation 1.12 + vibrance 0.35, sharpen 0.32 (merged stills; 0.6× on single frames).
   Region error vs reference: luma 8.6 → 6.0, R/B 15% → 12%; p1/p99 0/212 → 7/242 (ref 7/239).
+
+**2026-12-21 (pass 3) — second device test: "got worse"**
+- v2 on device: walls R/B 1.36, G/B 1.23 (yellow), black-and-white carpet tinted, dark jackets
+  lifted to 72/255 and blotchy, p1 31. Cause: saturation 1.12 × vibrance 0.35 multiplied the
+  chroma of cream walls ~1.4x; shadow lift 0.65 raised noise into patches; the merge's
+  per-pixel offset search and threshold let noise decide merge/no-merge in flat dark areas.
+- Lesson: passes 1-2 were tuned on simulated input (a stock JPEG darkened); it did not predict
+  the device. Until real frames are in hand, the default is safe: single frame, vendor edge
+  enhancement + NR HQ back on, capture bias -0.5 EV (was -0.9), contrast 1.18, shadow lift
+  0.30, black point 0.75 × p0.5, saturation 1.04, vibrance 0.12 (never on bright near-neutrals),
+  no built-in yellow lean, sharpen 0.12, scene white point with 30% headroom.
+- Detail fusion is off by default (experimental toggle); merge without per-pixel search,
+  threshold 3 (uniform merging of flat areas).
+- New: Settings → Save original frames writes the HAL JPEGs untouched (EXIF kept) to
+  DCIM/smile-originals - the real input the next tuning pass needs.

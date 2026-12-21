@@ -216,8 +216,8 @@ fun SettingsScreen(
                 Toggle(Glyph.Quality, "Maximum quality", "Larger JPEGs with no visible compression", settings.maxQuality) {
                     settings.maxQuality = it
                 }
-                Toggle(Glyph.Quality, "Detail fusion",
-                    "Merges several frames into each photo for cleaner, sharper detail. Hold still for a moment after the shutter",
+                Toggle(Glyph.Quality, "Detail fusion (experimental)",
+                    "Merges several frames into each photo. Hold still for a moment after the shutter",
                     settings.fusion) { settings.fusion = it }
             }
             Section("Preserve settings") {
@@ -229,6 +229,9 @@ fun SettingsScreen(
                 Toggle(Glyph.Hud, "Performance HUD", "Frame times, pipeline tier, white balance", settings.showHud) {
                     settings.showHud = it
                 }
+                Toggle(Glyph.Quality, "Save original frames",
+                    "Also keeps the camera's unprocessed frames in DCIM/smile-originals, for tuning the look",
+                    settings.saveOriginals) { settings.saveOriginals = it }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onRunProbe() }
                     .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlyphIcon(Glyph.Probe, Smile.Bone, size = 20.dp)

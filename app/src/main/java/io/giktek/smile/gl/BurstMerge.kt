@@ -127,27 +127,18 @@ class BurstMerge {
                 // Outside the moving frame after the shift: nothing to add.
                 if (cuv.x < 0.0 || cuv.y < 0.0 || cuv.x > 1.0 || cuv.y > 1.0) { gl_FragColor = acc; return; }
                 vec3 refL = local(uRef, vUv);
-                // Per-pixel refinement of the global alignment: handheld frames also
-                // rotate slightly and have parallax, which one translation cannot
-                // absorb, so the best of five 1-px neighbours is taken. Off-centre
-                // candidates carry a small penalty so noise alone does not pull a
-                // pixel away from the global estimate.
+                // Pass 3: no per-pixel candidate search. Picking the best of nine
+                // offsets per pixel let noise choose the offset in flat, dark areas,
+                // and on device dark jackets broke into blotchy patches.
                 vec2 best = cuv;
                 float e = disagreement(cuv, refL);
-                float t;
-                vec2 c;
-                c = cuv + vec2(uTexel.x, 0.0);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
-                c = cuv - vec2(uTexel.x, 0.0);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
-                c = cuv + vec2(0.0, uTexel.y);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
-                c = cuv - vec2(0.0, uTexel.y);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
-                c = cuv + uTexel;                       t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
-                c = cuv - uTexel;                       t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
-                c = cuv + vec2(uTexel.x, -uTexel.y);    t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
-                c = cuv + vec2(-uTexel.x, uTexel.y);    t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
                 vec3 cur = cubic(uCur, best);
                 // Anything clearly beyond noise falls back to the reference: a moving
                 // hand, residual misalignment. A sharp reference beats a soft average.
-                float w = exp(-2.0 * max(e - 1.5, 0.0));
+                // Threshold 3: pure noise between two local averages stays below it
+                // almost everywhere, so flat areas merge uniformly instead of in
+                // patches; real misalignment and motion sit far above it.
+                float w = exp(-max(e - 3.0, 0.0));
                 float nW = W + w;
                 vec3 avg = (acc.rgb * W + cur * w) / nW;
                 gl_FragColor = vec4(avg, nW / 8.0);
