@@ -87,12 +87,27 @@ object SmileShader {
          */
         // Calibrated v3 (tools/sim/look_v3.py): with the S-curve doing more of the
         // work, less clarity is needed to match the iPhone's local contrast.
-        val clarity: Float = 0.20f,
+        // 0.20 -> 0.26 (Dec 2026 pass): with deeper blacks and multi-frame capture
+        // the image can carry more depth without lifting noise; verified on the
+        // floor and arm captures with tools/rig.
+        val clarity: Float = 0.26f,
         /**
          * Fine sharpening on luma, gated by the noise floor so it lifts edges and
          * texture but not grain. The iPhone's crispness is mostly this, done well.
          */
         val sharpen: Float = 0.14f,
+        /**
+         * Micro-contrast in the 1-3 px band: the iPhone's "definition". Strongest on
+         * multi-frame stills, where the noise it would otherwise lift has been
+         * averaged away; single frames and the viewfinder get a reduced share
+         * (see GlPassthroughProcessor.detailScale).
+         */
+        val definition: Float = 0.45f,
+        /**
+         * Saturation for muted colours only, with skin and near-greys protected.
+         * Rich colour without the orange-skin, clipped-red look of a flat boost.
+         */
+        val vibrance: Float = 0.20f,
         /**
          * Chroma noise reduction, 0..1. Safe to run strong: chroma acuity is low,
          * and coloured speckle is the most recognisable "cheap phone" artifact.
@@ -111,7 +126,9 @@ object SmileShader {
          * now lifts the whole scene; stacking a strong local lift on top of it
          * flattened shadows into grey.
          */
-        val ltmShadow: Float = 0.45f,
+        // 0.45 -> 0.28: the stronger lift greyed dark clothing, hair and shoes into
+        // a milky veil. The iPhone keeps real blacks and lifts faces, not everything.
+        val ltmShadow: Float = 0.28f,
         /**
          * How hard bright regions are pulled down. Deliberately much weaker than
          * the shadow lift: measured at 0.30 this compressed p95 by 24 levels and
@@ -123,10 +140,11 @@ object SmileShader {
     ) {
         companion object {
             val IDENTITY = Params(ToneCurve.Shape.NEUTRAL, saturation = 1f,
-                clarity = 0f, sharpen = 0f, chromaNr = 0f, lumaNr = 0f, ltmStrength = 0f, enabled = false)
+                clarity = 0f, sharpen = 0f, definition = 0f, vibrance = 0f,
+                chromaNr = 0f, lumaNr = 0f, ltmStrength = 0f, enabled = false)
             val BASELINE = Params()
             /** Global curve only, for isolating the local operator in an A/B. */
-            val GLOBAL_ONLY = Params(ltmStrength = 0f, clarity = 0f, sharpen = 0f)
+            val GLOBAL_ONLY = Params(ltmStrength = 0f, clarity = 0f, sharpen = 0f, definition = 0f)
             /** Everything except noise reduction, to isolate the NR contribution. */
             val NO_NR = Params(chromaNr = 0f, lumaNr = 0f)
         }
@@ -168,6 +186,8 @@ object SmileShader {
         uniform float uLtmHighlight;
         uniform float uClarity;
         uniform float uSharpen;
+        uniform float uDefinition;    // mid-band (1-3 px) micro-contrast
+        uniform float uVibrance;      // saturation for muted colours, skin protected
         // Luma noise floor for this frame's ISO: detail below it is grain.
         uniform float uNoise;
 
@@ -345,6 +365,45 @@ object SmileShader {
                 hf *= smoothstep(uNoise * 0.6, uNoise * 2.0, abs(hf));
             }
 
+            // Definition: the band between ~1 px and ~2.5 px. This is the scale at
+            // which the iPhone's rendering reads "crisp" - the edges of letters, the
+            // weave in fabric, the grain in wood - and it sits between the 1-px
+            // sharpen (which on its own only lifts the finest texture and grain) and
+            // clarity (1/8 scale, which is shape and depth). A band-pass, not a
+            // high-pass: the finest frequencies, where most sensor noise lives, are
+            // excluded by the inner blur, so it adds definition without crunch.
+            float mid = 0.0;
+            if (uDefinition > 0.0) {
+                vec2 o1 = uSrcTexel;
+                vec2 o2 = uSrcTexel * 2.5;
+                vec2 o3 = uSrcTexel * 1.77;
+            #ifdef PREVIEW
+                float fineB = luma;
+                float wideB = (dot(texture2D(uTex, vTex + vec2( o3.x,  o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o3.x,  o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2( o3.x, -o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o3.x, -o3.y)).rgb, LUMA)) * 0.25;
+            #else
+                float fineB = (luma * 2.0
+                             + dot(texture2D(uTex, vTex + vec2( o1.x, 0.0)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o1.x, 0.0)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(0.0,  o1.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(0.0, -o1.y)).rgb, LUMA)) / 6.0;
+                float wideB = (dot(texture2D(uTex, vTex + vec2( o2.x, 0.0)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o2.x, 0.0)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(0.0,  o2.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(0.0, -o2.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2( o3.x,  o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o3.x,  o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2( o3.x, -o3.y)).rgb, LUMA)
+                             + dot(texture2D(uTex, vTex + vec2(-o3.x, -o3.y)).rgb, LUMA)) * 0.125;
+            #endif
+                mid = fineB - wideB;
+                // Noise at this scale is about half the per-pixel noise; below the
+                // gate it is grain, above it it is structure.
+                mid *= smoothstep(uNoise * 0.5, uNoise * 1.6, abs(mid));
+            }
+
             // Tone-map LUMINANCE, then scale the colour by the ratio in DISPLAY
             // space. Per-channel curves (v2) inflated shadow saturation and shifted
             // hue - wood went orange. A linear-light ratio fixed the hue but still
@@ -397,6 +456,23 @@ object SmileShader {
             float f = uSat.x + (uSat.y - uSat.x) * smoothstep(0.04, 0.35, y);
             f += (uSat.z - uSat.y) * smoothstep(0.70, 0.95, y);
             t = clamp(vec3(y) + (t - vec3(y)) * f, 0.0, 1.0);
+            // Vibrance: lift muted colours, leave already-rich ones and skin alone.
+            // A flat saturation boost pushes skin toward orange and clips the
+            // colours that were already strong; this is what makes a sky, a shirt
+            // or a painted wall read "rich" while faces stay natural. Near-greys
+            // are excluded too, so colour noise and slight casts are not amplified.
+            if (uVibrance > 0.001 && uSat.y > 0.001) {
+                float vmx = max(t.r, max(t.g, t.b));
+                float vmn = min(t.r, min(t.g, t.b));
+                float vs = (vmx - vmn) / max(vmx, 1e-4);
+                float vrb = max(t.r - t.b, 1e-4);
+                float vhh = clamp((t.g - t.b) / vrb, 0.0, 1.0);
+                float vskin = step(t.g, t.r) * step(t.b, t.g)
+                    * smoothstep(0.08, 0.22, vhh) * (1.0 - smoothstep(0.55, 0.75, vhh));
+                float vw = smoothstep(0.03, 0.12, vs) * (1.0 - vs) * (1.0 - vs) * (1.0 - 0.75 * vskin);
+                float vy = dot(t, LUMA);
+                t = clamp(vec3(vy) + (t - vec3(vy)) * (1.0 + uVibrance * vw), 0.0, 1.0);
+            }
             // Green vibrance: the glossy-leaf boost, confined to the green hue band so
             // skin and sky stay as they are. Vegetation is where green is the max
             // channel and clearly above the others.
@@ -437,6 +513,12 @@ object SmileShader {
             // strength it was measured at.
             float gain = clamp(sqrt(y / max(luma, 1e-3)), 0.5, 2.0);
             t = clamp(t + clamp(hf, -0.06, 0.06) * uSharpen * gain, 0.0, 1.0);
+            // Definition rides on the same gain. Clamped so a hard edge cannot
+            // overshoot into a halo, and eased off near white so it never pushes a
+            // bright edge into clipping.
+            float dy = dot(t, LUMA);
+            float droom = 1.0 - smoothstep(0.82, 1.0, dy) * step(0.0, mid);
+            t = clamp(t + clamp(mid * 2.0, -0.05, 0.05) * uDefinition * gain * droom, 0.0, 1.0);
             return t;
         }
 
@@ -454,7 +536,14 @@ object SmileShader {
                 float edge = abs(l - r) + abs(u - d);
                 outc = mix(outc, vec3(1.0, 0.84, 0.04), smoothstep(0.16, 0.26, edge) * uPeaking);
             }
-            gl_FragColor = vec4(outc, src.a);
+            // Triangular dither of one 8-bit step. The look lifts shadows and stretches
+            // gradients after the HAL has already quantised to 8 bits; without dither a
+            // clear sky or a plain wall can break into visible bands.
+            vec2 dq = gl_FragCoord.xy;
+            float d1 = fract(sin(dot(dq, vec2(12.9898, 78.233))) * 43758.5453);
+            float d2 = fract(sin(dot(dq, vec2(39.3468, 11.1353))) * 24634.6345);
+            outc += (d1 + d2 - 1.0) / 255.0 * uEnabled;
+            gl_FragColor = vec4(clamp(outc, 0.0, 1.0), src.a);
         }
     """
 
@@ -472,7 +561,7 @@ object SmileShader {
     val UNIFORMS = listOf(
         "uFilm", "uExposure", "uBlack", "uWb", "uSat", "uEnabled",
         "uMono", "uShadowTint", "uHighTint", "uFade", "uVignette", "uHaze", "uHazeA", "uVeg", "uSink", "uGrain", "uPeaking",
-        "uAb", "uLtmStrength", "uLtmShadow", "uLtmHighlight", "uClarity", "uSharpen", "uNoise",
+        "uAb", "uLtmStrength", "uLtmShadow", "uLtmHighlight", "uClarity", "uSharpen", "uDefinition", "uVibrance", "uNoise",
         "uChroma", "uChromaTexel", "uSrcTexel", "uChromaNr", "uLumaNr",
     )
 }

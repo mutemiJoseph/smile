@@ -262,6 +262,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
             ltmHighlight = p1.ltmHighlight + 0.25f * n,
             clarity = p1.clarity * (1f - 0.7f * n),
             sharpen = p1.sharpen * (1f - 0.6f * n),
+            definition = p1.definition * (1f - 0.5f * n),
             saturation = if (p1.saturation <= 0.001f) 0f else p1.saturation * (1f + 0.10f * n),
             tone = p1.tone.copy(shoulder = p1.tone.shoulder - 0.06f * n),
         )
@@ -300,12 +301,33 @@ class GlPassthroughProcessor : SurfaceProcessor {
     /** Set by [effective]: how hard the shader should "sink" shadows/mids (0..1). */
     @Volatile private var sinkAmount = 0f
 
+    /**
+     * Frames merged into the still being rendered; 1 for single frames and the
+     * viewfinder. Averaging N aligned frames cuts noise by about sqrt(N), so the
+     * gates that tell grain from detail can open further and the definition band
+     * can run at full strength without lifting noise.
+     */
+    private var stillFrames = 1
+
+    /** Share of the look's [SmileShader.Params.definition] this render may use. */
+    private fun detailScale(): Float = when {
+        !renderingStill -> 0.6f      // viewfinder: a downscaled, vendor-denoised stream
+        stillFrames >= 3 -> 1.0f
+        stillFrames == 2 -> 0.8f
+        else -> 0.35f                // a lone frame: definition would mostly lift grain
+    }
+
     /** Luma noise floor (display units) for the current ISO. */
     private fun noiseFloor(): Float {
         val stops = (kotlin.math.ln(iso.coerceAtLeast(100) / 100f) / kotlin.math.ln(2f)).coerceIn(0f, 5f)
         // Calibrated v3: at ISO ~1600 indoors a 0.014 floor still let the final
         // sharpen lift grain; 0.020 put noise level with the stock camera.
-        return 0.008f + 0.016f * stops / 5f
+        val single = 0.008f + 0.016f * stops / 5f
+        // A merge removes noise, not detail; it never quite reaches 1/sqrt(N)
+        // because moving areas fall back to fewer frames, hence the 0.6 floor.
+        val merged = if (renderingStill && stillFrames > 1)
+            (1f / kotlin.math.sqrt(stillFrames.toFloat())).coerceAtLeast(0.6f) else 1f
+        return single * merged
     }
     private var abTex = 0
 
@@ -592,6 +614,8 @@ class GlPassthroughProcessor : SurfaceProcessor {
         GLES20.glUniform1f(p.uniforms["uLtmHighlight"]!!, q.ltmHighlight)
         GLES20.glUniform1f(p.uniforms["uClarity"]!!, q.clarity)
         GLES20.glUniform1f(p.uniforms["uSharpen"]!!, q.sharpen)
+        GLES20.glUniform1f(p.uniforms["uDefinition"]!!, q.definition * detailScale())
+        GLES20.glUniform1f(p.uniforms["uVibrance"]!!, q.vibrance)
         GLES20.glUniform1f(p.uniforms["uNoise"]!!, noiseFloor())
         GLES20.glUniform1f(p.uniforms["uChromaNr"]!!, q.chromaNr)
         GLES20.glUniform1f(p.uniforms["uLumaNr"]!!, q.lumaNr)
@@ -812,6 +836,8 @@ class GlPassthroughProcessor : SurfaceProcessor {
         rotation: Int = 0,
         /** The viewfinder is mirrored (front camera): effects positions are too. */
         mirrored: Boolean = false,
+        /** Frames merged into [src]: lowers the noise gates and frees the definition band. */
+        frames: Int = 1,
         onDone: (Bitmap?) -> Unit,
     ) {
         // Snapshot now: this work is posted to the GL thread, and callers routinely
@@ -854,6 +880,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
                 val saved = params
                 params = requested
                 renderingStill = true
+                stillFrames = frames.coerceAtLeast(1)
                 val savedScene = wb.snapshot()
                 val savedLtmScale = ltm.scale
                 ltm.scale = 8
@@ -909,6 +936,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
                 out.copyPixelsFromBuffer(buf)
                 params = saved
                 renderingStill = false
+                stillFrames = 1
                 wb.restore(savedScene)
                 ltm.scale = savedLtmScale
                 Log.i(TAG, "still ${w}x${h} processed in ${"%.1f".format((System.nanoTime() - t0) / 1e6)} ms")
@@ -917,6 +945,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
                 onDone(out)
             } catch (t: Throwable) {
                 renderingStill = false
+                stillFrames = 1
                 Log.e(TAG, "processStill failed", t)
                 _stats.value = _stats.value.copy(error = "still: ${t.message}")
                 onDone(null)

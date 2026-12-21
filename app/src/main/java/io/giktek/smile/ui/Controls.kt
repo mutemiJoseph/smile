@@ -216,6 +216,9 @@ fun SettingsScreen(
                 Toggle(Glyph.Quality, "Maximum quality", "Larger JPEGs with no visible compression", settings.maxQuality) {
                     settings.maxQuality = it
                 }
+                Toggle(Glyph.Quality, "Detail fusion",
+                    "Merges several frames into each photo for cleaner, sharper detail. Hold still for a moment after the shutter",
+                    settings.fusion) { settings.fusion = it }
             }
             Section("Preserve settings") {
                 Toggle(Glyph.Styles, "Keep shot setup",

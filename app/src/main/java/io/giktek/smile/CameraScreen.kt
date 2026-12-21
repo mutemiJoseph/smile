@@ -288,7 +288,7 @@ fun CameraScreen(
     LaunchedEffect(settings.flash, settings.night, settings.timerSeconds, settings.aspect,
         settings.presetIndex, settings.exposureEv, settings.grid, settings.level,
         settings.volumeAction, settings.shutterSound, settings.mirrorFront,
-        settings.maxQuality, settings.preserve, settings.showHud) { settings.save() }
+        settings.maxQuality, settings.fusion, settings.preserve, settings.showHud) { settings.save() }
     LaunchedEffect(settings.volumeAction) { CameraKeys.intercept = settings.volumeAction != VolumeAction.OFF }
 
     val activeParams by remember(presetIndex, trim) {
@@ -566,6 +566,120 @@ fun CameraScreen(
             })
     }
 
+    /**
+     * A burst at the auto-exposure setting, aligned and merged on the GPU, then the
+     * normal look. This is what every iPhone photo is: Deep Fusion and the Photonic
+     * Engine merge several frames for each shot in normal light, and Night mode is
+     * the same idea with more, longer frames. A single frame from this sensor, with
+     * the vendor's noise reduction off, carries 1.5-2x the iPhone's luma noise;
+     * merging 3-4 frames brings it level without smoothing texture away.
+     *
+     * Frames are folded in as they arrive, so only the reference and two frames are
+     * ever held. JPEG decoding happens behind the capture rather than inside the
+     * capture callback, so the next frame is requested as soon as the sensor is
+     * free: the hold-still window is only as long as the exposures themselves.
+     */
+    fun shootBurst(ic: ImageCapture, stamp: Long, n: Int, label: String, showProgress: Boolean) {
+        scope.launch {
+            // Noise to expect, in display units, from the ISO: the merge's motion
+            // test treats differences beyond ~2 sigma as movement, not noise.
+            val sigma = (0.012f + 0.010f * (Math.log(aeIso.get().coerceAtLeast(100) / 100.0) / Math.log(2.0)).toFloat())
+                .coerceIn(0.012f, 0.07f)
+            val front = lensFacing == CameraSelector.LENS_FACING_FRONT
+            var rot = 0
+            var refBitmap: Bitmap? = null
+            var refPyramid: kotlinx.coroutines.Deferred<io.giktek.smile.gl.FrameAlign.Reference?>? = null
+            val merged = java.util.concurrent.atomic.AtomicInteger(0)
+            // Alignment and merging run BEHIND the capture: frame i is decoded and
+            // aligned while frame i+1 is being exposed. At most two frames wait.
+            val pending = ArrayDeque<kotlinx.coroutines.Deferred<Unit>>()
+            var chain: kotlinx.coroutines.Deferred<Unit>? = null
+            for (i in 0 until n) {
+                while (pending.size > 1) pending.removeFirst().await()
+                if (showProgress) {
+                    shotStatus = "$label ${i + 1}/$n"
+                    burstProgress = i / n.toFloat()
+                }
+                val jpeg = suspendCancellableCoroutine<Pair<ByteArray, Int>?> { cont ->
+                    ic.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
+                        override fun onCaptureSuccess(image: ImageProxy) {
+                            val r = image.imageInfo.rotationDegrees
+                            val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
+                            image.close()
+                            if (cont.isActive) cont.resume(bytes to r)
+                        }
+                        override fun onError(e: ImageCaptureException) { if (cont.isActive) cont.resume(null) }
+                    })
+                } ?: continue
+                if (refPyramid == null) {
+                    rot = jpeg.second
+                    val prev = chain
+                    val pyr = scope.async(kotlinx.coroutines.Dispatchers.Default) {
+                        val bmp = BitmapFactory.decodeByteArray(jpeg.first, 0, jpeg.first.size) ?: return@async null
+                        refBitmap = bmp
+                        saveTo(bmp, rot, stamp, "1raw")
+                        if (!processor.mergeBegin(bmp)) return@async null
+                        merged.set(1)
+                        io.giktek.smile.gl.FrameAlign.Reference(bmp)
+                    }
+                    refPyramid = pyr
+                    chain = scope.async { prev?.await(); pyr.await(); Unit }.also { pending.addLast(it) }
+                } else {
+                    val prev = chain; val pyrJob = refPyramid!!
+                    chain = scope.async(kotlinx.coroutines.Dispatchers.Default) {
+                        val f = BitmapFactory.decodeByteArray(jpeg.first, 0, jpeg.first.size) ?: return@async Unit
+                        val pyr = pyrJob.await()
+                        if (pyr == null || f.width != pyr.bitmap.width || f.height != pyr.bitmap.height) {
+                            f.recycle(); return@async Unit
+                        }
+                        val shift = io.giktek.smile.gl.FrameAlign.estimate(pyr, f, levels = 6)
+                        prev?.await()            // merges stay in capture order
+                        processor.mergeAdd(f, shift, sigma)
+                        f.recycle()
+                        merged.incrementAndGet()
+                        Unit
+                    }.also { pending.addLast(it) }
+                }
+            }
+            burstProgress = null
+            released()   // burst is in: the phone may move now
+            if (showProgress) shotStatus = "Merging"
+            chain?.await()
+            val count = merged.get()
+            val base = when {
+                count > 1 -> processor.mergeFinish() ?: refBitmap
+                else -> refBitmap
+            }
+            base?.let { if (count > 1) saveTo(it, rot, stamp, "2merged") }
+            if (base == null) { failed("Capture failed"); return@launch }
+            val used = count.coerceAtLeast(1)
+            val how = if (used > 1) "${label.lowercase()} · $used frames" else "single frame"
+            fusionNote = how
+            processor.processStill(base, activeParams, rot, front, frames = used) { out ->
+                if (out == null) failed("Processing failed")
+                else deliver(out, rot, how)
+            }
+        }
+    }
+
+    /** Night: more frames than the everyday burst, with the hold-still ring. */
+    fun shootNight(ic: ImageCapture, stamp: Long) =
+        shootBurst(ic, stamp, if (sceneEv < 1.5f) 6 else 4, "Night", showProgress = true)
+
+    /**
+     * Frames for an everyday photo, by sensor gain. Bright daylight still merges
+     * three: the vendor's noise reduction is off below ISO 160, so even a sunny
+     * frame carries grain that a merge removes for free.
+     */
+    fun fusionFrames(): Int {
+        val iso = aeIso.get()
+        return when {
+            iso >= 800 -> 5
+            iso >= 300 -> 4
+            else -> 3
+        }
+    }
+
     fun shoot() {
         val ic = capture.value ?: return
         val stamp = System.currentTimeMillis()
@@ -581,11 +695,21 @@ fun CameraScreen(
         val worthIt = processor.sceneNeedsBracket() && captureMode == CaptureMode.PHOTO &&
             settings.flash == FlashMode.OFF
         if (!capable || !worthIt) {
+            shotStatus = "Capturing"
+            // Every Photo-mode shot is a short merged burst, iPhone-style, unless
+            // the flash is in play (it would fire, or not, frame by frame) or the
+            // user switched it off in settings.
+            val fuse = settings.fusion && captureMode == CaptureMode.PHOTO &&
+                settings.flash == FlashMode.OFF
+            if (fuse) {
+                val n = fusionFrames()
+                shootBurst(ic, stamp, n, "Fusion", showProgress = n >= 5)
+                return
+            }
             fusionNote = when {
                 !capable -> "single frame"
                 else -> "single frame · ${processor.sceneSummary()}"
             }
-            shotStatus = "Capturing"
             shootSingle(ic, stamp); return
         }
 
@@ -655,75 +779,6 @@ fun CameraScreen(
                 FocusMeteringAction.Builder(point).apply { if (lock) disableAutoCancel() }.build())
         }
         aeLocked = lock
-    }
-
-    /**
-     * Night: a burst at the auto-exposure setting, aligned and merged on the GPU,
-     * then the normal look. Frames are folded in as they arrive, so only the
-     * reference and one frame are ever held.
-     */
-    fun shootNight(ic: ImageCapture, stamp: Long) {
-        scope.launch {
-            val n = if (sceneEv < 1.5f) 6 else 4
-            // Noise to expect, in display units, from the ISO: the merge's motion
-            // test treats differences beyond ~2 sigma as movement, not noise.
-            val sigma = (0.012f + 0.010f * (Math.log(aeIso.get().coerceAtLeast(100) / 100.0) / Math.log(2.0)).toFloat())
-                .coerceIn(0.012f, 0.07f)
-            var ref: Bitmap? = null
-            var refPyramid: io.giktek.smile.gl.FrameAlign.Reference? = null
-            var rot = 0
-            val merged = java.util.concurrent.atomic.AtomicInteger(1)
-            // Alignment and merging run BEHIND the capture: frame i is aligned while
-            // frame i+1 is being exposed, so the hold-still window is only as long as
-            // the burst itself. At most two frames wait, to bound memory.
-            val pending = ArrayDeque<kotlinx.coroutines.Deferred<Unit>>()
-            var chain: kotlinx.coroutines.Deferred<Unit>? = null
-            for (i in 0 until n) {
-                while (pending.size > 1) pending.removeFirst().await()
-                shotStatus = "Night ${i + 1}/$n"
-                burstProgress = i / n.toFloat()
-                val frame = suspendCancellableCoroutine<Pair<Bitmap, Int>?> { cont ->
-                    ic.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
-                        override fun onCaptureSuccess(image: ImageProxy) {
-                            val r = image.imageInfo.rotationDegrees
-                            val bytes = image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } }
-                            image.close()
-                            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                            if (cont.isActive) cont.resume(bmp?.let { it to r })
-                        }
-                        override fun onError(e: ImageCaptureException) { if (cont.isActive) cont.resume(null) }
-                    })
-                } ?: continue
-                if (ref == null) {
-                    ref = frame.first; rot = frame.second
-                    refPyramid = io.giktek.smile.gl.FrameAlign.Reference(frame.first)
-                    saveTo(frame.first, rot, stamp, "1raw")
-                    if (!processor.mergeBegin(frame.first)) break
-                } else {
-                    val f = frame.first; val prev = chain; val pyr = refPyramid!!
-                    chain = scope.async(kotlinx.coroutines.Dispatchers.Default) {
-                        val shift = io.giktek.smile.gl.FrameAlign.estimate(pyr, f, levels = 6)
-                        prev?.await()            // merges stay in capture order
-                        processor.mergeAdd(f, shift, sigma)
-                        f.recycle()
-                        merged.incrementAndGet()
-                        Unit
-                    }.also { pending.addLast(it) }
-                }
-            }
-            burstProgress = null
-            released()   // burst is in: the phone may move now
-            shotStatus = "Merging"
-            chain?.await()
-            val base = if (merged.get() > 1) processor.mergeFinish() else ref
-            base?.let { saveTo(it, rot, stamp, "2merged") }
-            if (base == null) { failed("Capture failed"); return@launch }
-            fusionNote = "night · ${merged.get()} frames"
-            processor.processStill(base, activeParams, rot, lensFacing == CameraSelector.LENS_FACING_FRONT) { out ->
-                if (out == null) failed("Processing failed")
-                else deliver(out, rot, "night · ${merged.get()} frames")
-            }
-        }
     }
 
     val shutterSound = remember { android.media.MediaActionSound().also {

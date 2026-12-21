@@ -38,7 +38,10 @@ object ToneCurve {
         /** Curve contrast. >1 steepens midtones; the toe stays finite. */
         // v3 calibration (tools/sim/look_v3.py): a real S-curve. iPhone luma spread
         // measures 60-68; v2 at 1.20 sat at ~51 and read flat.
-        val contrast: Float = 1.26f,
+        // Dec 2026: 1.26 -> 1.38 together with a weaker local shadow lift. The
+        // 1.26 curve plus the lift left blacks at p1 10-14/255 and read hazy next
+        // to an iPhone; 1.38 gives real blacks (p1 ~3-5) with mids unchanged.
+        val contrast: Float = 1.38f,
         /** Shoulder strength. <1 lengthens the highlight roll-off. */
         val shoulder: Float = 0.86f,
         /**
@@ -51,7 +54,7 @@ object ToneCurve {
          */
         // Re-tuned with exposure now set per scene: midOut no longer has to fake
         // brightness for dim frames, so it sits where it looks right in daylight.
-        val midOut: Float = 0.25f,
+        val midOut: Float = 0.245f,
         /** Per-channel gain for white balance, in linear light. */
         val gainR: Float = 1f,
         val gainG: Float = 1f,

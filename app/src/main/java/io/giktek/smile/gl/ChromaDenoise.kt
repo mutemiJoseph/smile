@@ -195,7 +195,11 @@ class ChromaDenoise {
             draw(progBlur)
         }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        return tex[1]
+        // The vertical pass (i = 1) reads tex[1] and writes fbo[0], i.e. tex[0]: that
+        // is the fully blurred result. Returning tex[1] handed the main shader the
+        // horizontal pass only, so colour noise was smoothed in one direction and
+        // left as vertical streaks of speckle.
+        return tex[0]
     }
 
     private fun releaseTargets() {

@@ -37,6 +37,8 @@ class CameraSettings(context: Context) {
     var shutterSound by mutableStateOf(prefs.getBoolean("sound", true))
     var mirrorFront by mutableStateOf(prefs.getBoolean("mirror", true))
     var maxQuality by mutableStateOf(prefs.getBoolean("maxQuality", false))
+    /** Merge a short burst for every Photo-mode shot (Deep Fusion-style). */
+    var fusion by mutableStateOf(prefs.getBoolean("fusion", true))
     var preserve by mutableStateOf(prefs.getBoolean("preserve", true))
     var showHud by mutableStateOf(prefs.getBoolean("hud", false))
 
@@ -74,6 +76,7 @@ class CameraSettings(context: Context) {
             .putString("grid", grid.name).putBoolean("level", level)
             .putString("volume", volumeAction.name).putBoolean("sound", shutterSound)
             .putBoolean("mirror", mirrorFront).putBoolean("maxQuality", maxQuality)
+            .putBoolean("fusion", fusion)
             .putBoolean("preserve", preserve).putBoolean("hud", showHud)
             .putString("flash", flash.name).putString("night", night.name)
             .putInt("timer", timerSeconds).putString("aspect", aspect.name)

@@ -104,9 +104,9 @@ class QualityLadder {
         Tier.FULL -> p
         // Coarser guided filter and a gentler look: still locally tone mapped,
         // just cheaper. Most of the perceptual benefit survives this step.
-        Tier.REDUCED -> p.copy(ltmStrength = p.ltmStrength * 0.8f, clarity = p.clarity * 0.7f)
-        Tier.GLOBAL_ONLY -> p.copy(ltmStrength = 0f, clarity = 0f, sharpen = 0f)
-        Tier.PASSTHROUGH -> p.copy(ltmStrength = 0f, clarity = 0f, sharpen = 0f, enabled = false)
+        Tier.REDUCED -> p.copy(ltmStrength = p.ltmStrength * 0.8f, clarity = p.clarity * 0.7f, definition = 0f)
+        Tier.GLOBAL_ONLY -> p.copy(ltmStrength = 0f, clarity = 0f, sharpen = 0f, definition = 0f)
+        Tier.PASSTHROUGH -> p.copy(ltmStrength = 0f, clarity = 0f, sharpen = 0f, definition = 0f, enabled = false)
     }
 
     /** Guided-filter downsample factor; coarser costs less.  */

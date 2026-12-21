@@ -195,3 +195,22 @@ Each criterion is checked on a fixed scene set (§5), against an iPhone shot of 
   longer shoulder. Sim on the dusk shot: sky 92→62/255, dark noise 0.017→0.006,
   p99 217 (Samsung samples 190–218). Auto multi-frame from EV < 4.5 when the frame is
   >25% dark.
+
+**2026-12-21 — every photo is a merged burst; deeper, crisper look**
+- Research (Deep Fusion / Photonic Engine, DXOMARK on iPhone 17 Pro and 18 Pro): the iPhone
+  merges several frames for *every* photo in normal light, not only at night; its rendering
+  is bright with real blacks, rich but natural colour, high texture with restrained sharpening.
+- Photo mode now shoots a short burst (3 frames below ISO 300, 4 to ISO 800, 5 above),
+  aligned and robustly merged with the night pipeline, then rendered with noise gates scaled
+  by 1/sqrt(N). Flash, Pro and video keep single frames. Settings → Detail fusion turns it off.
+  JPEG decoding moved out of the capture callback, so the next frame is requested at once.
+- Look: contrast 1.26 → 1.38, local shadow lift 0.45 → 0.28 (p1 10-14 → 3-5, no more milky
+  blacks), clarity 0.20 → 0.26, new mid-band "definition" (1-2.5 px band-pass, noise-gated,
+  halo-clamped), new skin-protected vibrance, 1-LSB triangular dither against banding.
+- Bug: ChromaDenoise returned the horizontal blur pass only; colour noise is now blurred in
+  both directions (noiseC −7% single frame).
+- tools/rig: runs the app's real GLSL on Mesa llvmpipe against KM5 frames, with a synthetic
+  handheld burst merged by BurstMerge's own shaders. On v3-floor / arm (4 frames): luma noise
+  24.7 → 22.5 and 18.0 → 14.0, colour noise −20-30%, p1 10 → 3.7 and 5.4 → 1.1.
+- Not yet verified on the KM5: burst timing (hold-still window) and the merge on real
+  handheld motion. Re-measure P1 (shutter to saved) with the release build.

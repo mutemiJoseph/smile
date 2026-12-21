@@ -61,7 +61,7 @@ data class Preset(
                 tone = base.copy(contrast = 1.05f, midOut = 0.26f, gainR = 1.06f, gainB = 0.86f),
                 saturation = 0.72f, clarity = 0.12f, ltmShadow = 0.75f,
                 shadowTint = Rgb(1.0f, 1.04f, 0.94f), highTint = Rgb(1.05f, 1.02f, 0.92f),
-                fade = 0.09f, vignette = 0.22f, grain = 0.030f,
+                fade = 0.09f, vignette = 0.22f, grain = 0.030f, vibrance = 0f,
             ), "FADED FILM"),
 
             // Clean, cool and crisp: blue-leaning balance, extra presence.
@@ -131,6 +131,8 @@ fun Preset.withTrim(t: Trim): SmileShader.Params {
         satShadow = lerp(base.satShadow, params.satShadow),
         satHigh = lerp(base.satHigh, params.satHigh),
         clarity = lerp(base.clarity, params.clarity),
+        definition = lerp(base.definition, params.definition),
+        vibrance = lerp(base.vibrance, params.vibrance),
         ltmShadow = lerp(base.ltmShadow, params.ltmShadow),
         ltmHighlight = lerp(base.ltmHighlight, params.ltmHighlight),
         shadowTint = base.shadowTint.lerp(params.shadowTint, k),
