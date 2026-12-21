@@ -471,12 +471,22 @@ class WhiteBalance {
         // subject must not be mistaken for flare.
         // At night the black point comes from a higher percentile, so the flare
         // veil and the noise floor go to black instead of grey.
-        val black = (lumaSorted[(total * (0.005 + 0.025 * n)).toInt()] * (0.85 + 0.1 * n))
+        // 0.85 -> 0.30 of the darkest half-percent (Dec 21): at 0.85 the black
+        // point sat on the darkest real content and dark clothing went to 0/255.
+        val black = (lumaSorted[(total * (0.005 + 0.025 * n)).toInt()] * (0.30 + 0.5 * n))
             .coerceIn(0.0, 0.02 + 0.02 * n)
+
+        // Brightest real content (99.5th percentile, linear), above the black level:
+        // where the tone curve's white point goes, so the scene's whites reach
+        // near-white instead of stopping at grey (p99 ~212/255 measured on an indoor
+        // shot, where the iPhone reference reaches ~239).
+        val hi = ((lumaSorted[(total * 0.995).toInt().coerceAtMost(total - 1)] - black) / (1.0 - black))
+            .coerceIn(0.02, 1.0)
 
         val a = if (instant) 1.0 else 0.12
         exposureEv = (exposureEv * (1 - a) + ev * a).toFloat()
         blackPoint = (blackPoint * (1 - a) + black * a).toFloat()
+        highLevel = (highLevel * (1 - a) + hi * a).toFloat()
     }
 
     /**
@@ -489,6 +499,8 @@ class WhiteBalance {
     /** Scene lift in stops and linear black level, from the last estimate. */
     var exposureEv = 0f; private set
     var blackPoint = 0f; private set
+    /** Linear luminance of the brightest real content, black-subtracted, before exposure. */
+    var highLevel = 1f; private set
 
     /** True while estimating a still: no temporal smoothing. */
     private var instant = false

@@ -586,16 +586,12 @@ fun CameraScreen(
             val sigma = (0.012f + 0.010f * (Math.log(aeIso.get().coerceAtLeast(100) / 100.0) / Math.log(2.0)).toFloat())
                 .coerceIn(0.012f, 0.07f)
             val front = lensFacing == CameraSelector.LENS_FACING_FRONT
+            // 1. Capture. Only the JPEG bytes are kept (~4 MB each, not 50 MB of
+            //    bitmap), and nothing else happens between frames, so the burst - the
+            //    time the phone has to be held still - is as short as the sensor allows.
+            val shots = ArrayList<ByteArray>(n)
             var rot = 0
-            var refBitmap: Bitmap? = null
-            var refPyramid: kotlinx.coroutines.Deferred<io.giktek.smile.gl.FrameAlign.Reference?>? = null
-            val merged = java.util.concurrent.atomic.AtomicInteger(0)
-            // Alignment and merging run BEHIND the capture: frame i is decoded and
-            // aligned while frame i+1 is being exposed. At most two frames wait.
-            val pending = ArrayDeque<kotlinx.coroutines.Deferred<Unit>>()
-            var chain: kotlinx.coroutines.Deferred<Unit>? = null
             for (i in 0 until n) {
-                while (pending.size > 1) pending.removeFirst().await()
                 if (showProgress) {
                     shotStatus = "$label ${i + 1}/$n"
                     burstProgress = i / n.toFloat()
@@ -611,49 +607,49 @@ fun CameraScreen(
                         override fun onError(e: ImageCaptureException) { if (cont.isActive) cont.resume(null) }
                     })
                 } ?: continue
-                if (refPyramid == null) {
-                    rot = jpeg.second
-                    val prev = chain
-                    val pyr = scope.async(kotlinx.coroutines.Dispatchers.Default) {
-                        val bmp = BitmapFactory.decodeByteArray(jpeg.first, 0, jpeg.first.size) ?: return@async null
-                        refBitmap = bmp
-                        saveTo(bmp, rot, stamp, "1raw")
-                        if (!processor.mergeBegin(bmp)) return@async null
-                        merged.set(1)
-                        io.giktek.smile.gl.FrameAlign.Reference(bmp)
-                    }
-                    refPyramid = pyr
-                    chain = scope.async { prev?.await(); pyr.await(); Unit }.also { pending.addLast(it) }
-                } else {
-                    val prev = chain; val pyrJob = refPyramid
-                    chain = scope.async(kotlinx.coroutines.Dispatchers.Default) {
-                        val f = BitmapFactory.decodeByteArray(jpeg.first, 0, jpeg.first.size) ?: return@async Unit
-                        val pyr = pyrJob.await()
-                        if (pyr == null || f.width != pyr.bitmap.width || f.height != pyr.bitmap.height) {
-                            f.recycle(); return@async Unit
-                        }
-                        val shift = io.giktek.smile.gl.FrameAlign.estimate(pyr, f, levels = 6)
-                        prev?.await()            // merges stay in capture order
-                        processor.mergeAdd(f, shift, sigma)
-                        f.recycle()
-                        merged.incrementAndGet()
-                        Unit
-                    }.also { pending.addLast(it) }
-                }
+                shots += jpeg.first; rot = jpeg.second
             }
             burstProgress = null
             released()   // burst is in: the phone may move now
             if (showProgress) shotStatus = "Merging"
-            chain?.await()
-            val count = merged.get()
-            val base = when {
-                count > 1 -> processor.mergeFinish() ?: refBitmap
-                else -> refBitmap
+            if (shots.isEmpty()) { failed("Capture failed"); return@launch }
+
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                // 2. Reference = the sharpest frame, judged on a quick 1/4-size decode.
+                //    Indoors each frame is a 1/30 s hand-held exposure and some carry
+                //    shake blur; merging onto a blurred reference made the whole photo
+                //    soft. Frames clearly blurrier than the best are left out.
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val sharp = shots.map { b ->
+                    BitmapFactory.decodeByteArray(b, 0, b.size, opts)
+                        ?.let { sm -> io.giktek.smile.gl.FrameAlign.sharpness(sm).also { sm.recycle() } } ?: 0f
+                }
+                val refIdx = sharp.indices.maxByOrNull { sharp[it] } ?: 0
+                val best = sharp[refIdx]
+                val ref = BitmapFactory.decodeByteArray(shots[refIdx], 0, shots[refIdx].size)
+                    ?: return@withContext null
+                saveTo(ref, rot, stamp, "1raw")
+                if (shots.size == 1 || !processor.mergeBegin(ref)) return@withContext ref to 1
+                val pyr = io.giktek.smile.gl.FrameAlign.Reference(ref)
+                var used = 1
+                for (i in shots.indices) {
+                    if (i == refIdx || sharp[i] < best * 0.80f) continue
+                    val f = BitmapFactory.decodeByteArray(shots[i], 0, shots[i].size) ?: continue
+                    if (f.width != ref.width || f.height != ref.height) { f.recycle(); continue }
+                    // 3. Align: a global translation, then a 3x3 grid of local shifts
+                    //    that follows the small rotation of a hand-held phone.
+                    val g = io.giktek.smile.gl.FrameAlign.estimate(pyr, f, levels = 6)
+                    val field = io.giktek.smile.gl.FrameAlign.estimateField(pyr, f, g, levels = 6)
+                    processor.mergeAdd(f, field, sigma)
+                    f.recycle()
+                    used++
+                }
+                val merged = if (used > 1) processor.mergeFinish() else null
+                if (merged != null) { saveTo(merged, rot, stamp, "2merged"); ref.recycle(); merged to used }
+                else ref to 1
             }
-            base?.let { if (count > 1) saveTo(it, rot, stamp, "2merged") }
-            if (base == null) { failed("Capture failed"); return@launch }
-            val used = count.coerceAtLeast(1)
-            val how = if (used > 1) "${label.lowercase()} · $used frames" else "single frame"
+            val (base, used) = result ?: run { failed("Capture failed"); return@launch }
+            val how = if (used > 1) "${label.lowercase()} · $used of ${shots.size} frames" else "single frame"
             fusionNote = how
             processor.processStill(base, activeParams, rot, front, frames = used) { out ->
                 if (out == null) failed("Processing failed")
@@ -673,9 +669,11 @@ fun CameraScreen(
      */
     fun fusionFrames(): Int {
         val iso = aeIso.get()
+        // Kept short on purpose: every extra frame widens the time the phone must
+        // be held still, and hand shake between the first and last frame is what
+        // blurred the first version's indoor photos.
         return when {
-            iso >= 800 -> 5
-            iso >= 300 -> 4
+            iso >= 800 -> 4
             else -> 3
         }
     }
@@ -703,7 +701,7 @@ fun CameraScreen(
                 settings.flash == FlashMode.OFF
             if (fuse) {
                 val n = fusionFrames()
-                shootBurst(ic, stamp, n, "Fusion", showProgress = n >= 5)
+                shootBurst(ic, stamp, n, "Fusion", showProgress = false)
                 return
             }
             fusionNote = when {

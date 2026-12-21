@@ -18,7 +18,7 @@ def noise_profile(rgb):
         prof.append(hp[m].std()*1.12 if m.sum()>500 else np.nan)   # 3x3 high-pass removes ~1/9 var
     return np.array(prof)
 
-def make_burst(raw, n, sigma_scale=1.0, seed=0):
+def make_burst(raw, n, sigma_scale=1.0, seed=0, rot_deg=0.0):
     rng = np.random.default_rng(seed)
     f = raw.astype(np.float32)/255.0
     clean = f.reshape(f.shape[0]//2,2,f.shape[1]//2,2,3).mean((1,3))
@@ -29,7 +29,14 @@ def make_burst(raw, n, sigma_scale=1.0, seed=0):
     frames, shifts = [], []
     for i in range(n):
         dx, dy = (0.0,0.0) if i==0 else (rng.uniform(-3,3), rng.uniform(-3,3))
-        moved = np.stack([nd.shift(clean[...,c], (dy,dx), order=3, mode='nearest') for c in range(3)],-1)
+        ang = 0.0 if i==0 else rng.uniform(-rot_deg, rot_deg)
+        if ang:
+            H,W = clean.shape[:2]; th=np.deg2rad(ang); cs,sn=np.cos(th),np.sin(th)
+            # content(x) = clean(R^-1 (x - c - d) + c): rotation about the centre plus shift
+            m=np.array([[cs,sn],[-sn,cs]]); cen=np.array([H/2,W/2]); off=cen-m@(cen+np.array([dy,dx]))
+            moved=np.stack([nd.affine_transform(clean[...,c], m, offset=off, order=3, mode='nearest') for c in range(3)],-1)
+        else:
+            moved = np.stack([nd.shift(clean[...,c], (dy,dx), order=3, mode='nearest') for c in range(3)],-1)
         nz = rng.normal(0,1,clean.shape).astype(np.float32)
         nz = nd.gaussian_filter(nz,(0.6,0.6,0))*1.9          # demosaic-correlated grain
         nz[...,0] += rng.normal(0,0.35,y.shape); nz[...,2] += rng.normal(0,0.45,y.shape)
@@ -48,10 +55,13 @@ class Merger:
         pi = rig.prog(self.c['VERTEX'], self.c['INIT']); pa = rig.prog(self.c['VERTEX'], self.c['ACCUM'])
         pf = rig.prog(self.c['VERTEX'], self.c['FINAL'])
         rig.run(pi, acc[0], uRef=ref); cur = 0
-        for fr,(dx,dy) in zip(frames[1:], shifts[1:]):
+        for fr,sh in zip(frames[1:], shifts[1:]):
+            dx,dy = sh if not isinstance(sh, list) else (sh, None)
             t = rig.tex(w,h,up(fr)); dst = 1-cur
             # shift that maps reference coords onto the moving frame (content moved by +dx)
-            rig.run(pa, acc[dst], uRef=ref, uCur=t, uAcc=acc[cur], uShift=(dx/w, dy/h), uTexel=(1/w,1/h), uSigma=sigma)
+            fld = [(dx/w, dy/h)]*9 if not isinstance(dx, list) else dx
+            if 'uField' in pa: rig.run(pa, acc[dst], uRef=ref, uCur=t, uAcc=acc[cur], uField=fld, uTexel=(1/w,1/h), uSigma=sigma)
+            else: rig.run(pa, acc[dst], uRef=ref, uCur=t, uAcc=acc[cur], uShift=fld[4], uTexel=(1/w,1/h), uSigma=sigma)
             t.release(); cur = dst
         out = rig.tex(w,h); rig.run(pf, out, uAcc=acc[cur])
         r = np.frombuffer(out.read(), np.uint8).reshape(h,w,4)[...,:3].copy()

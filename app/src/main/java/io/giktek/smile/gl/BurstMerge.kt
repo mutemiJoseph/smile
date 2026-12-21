@@ -54,7 +54,9 @@ class BurstMerge {
             uniform sampler2D uRef;
             uniform sampler2D uCur;
             uniform sampler2D uAcc;
-            uniform vec2 uShift;     // aligns the current frame onto the reference
+            // Shift field: 3x3 tile-centre shifts that align the current frame onto
+            // the reference, interpolated bilinearly (FrameAlign.ShiftField).
+            uniform vec2 uField[9];
             uniform vec2 uTexel;
             uniform float uSigma;    // expected noise, display units
             varying vec2 vUv;
@@ -67,19 +69,85 @@ class BurstMerge {
                       + texture2D(t, uv + vec2(0.0, o.y)).rgb + texture2D(t, uv - vec2(0.0, o.y)).rgb) / 6.0;
             }
 
+            // Disagreement between the reference and the current frame at [c], in
+            // units of the noise expected between two 6-tap local averages (~0.67
+            // sigma). Using the full per-pixel sigma here, as before, accepted
+            // misregistered edges as "noise" and averaged them into a soft blur.
+            vec2 fieldAt(vec2 uv) {
+                vec2 g = clamp(uv * 3.0 - 0.5, 0.0, 2.0);
+                vec2 s = vec2(0.0);
+                s += uField[0] * max(0.0, 1.0 - abs(g.x - 0.0)) * max(0.0, 1.0 - abs(g.y - 0.0));
+                s += uField[1] * max(0.0, 1.0 - abs(g.x - 1.0)) * max(0.0, 1.0 - abs(g.y - 0.0));
+                s += uField[2] * max(0.0, 1.0 - abs(g.x - 2.0)) * max(0.0, 1.0 - abs(g.y - 0.0));
+                s += uField[3] * max(0.0, 1.0 - abs(g.x - 0.0)) * max(0.0, 1.0 - abs(g.y - 1.0));
+                s += uField[4] * max(0.0, 1.0 - abs(g.x - 1.0)) * max(0.0, 1.0 - abs(g.y - 1.0));
+                s += uField[5] * max(0.0, 1.0 - abs(g.x - 2.0)) * max(0.0, 1.0 - abs(g.y - 1.0));
+                s += uField[6] * max(0.0, 1.0 - abs(g.x - 0.0)) * max(0.0, 1.0 - abs(g.y - 2.0));
+                s += uField[7] * max(0.0, 1.0 - abs(g.x - 1.0)) * max(0.0, 1.0 - abs(g.y - 2.0));
+                s += uField[8] * max(0.0, 1.0 - abs(g.x - 2.0)) * max(0.0, 1.0 - abs(g.y - 2.0));
+                return s;
+            }
+
+            // Catmull-Rom sample of the current frame. A bilinear fetch at a
+            // sub-pixel offset is itself a blur; averaging several such fetches
+            // softened every merged photo even when alignment was perfect.
+            vec3 cubic(sampler2D t, vec2 uv) {
+                vec2 size = 1.0 / uTexel;
+                vec2 p = uv * size - 0.5;
+                vec2 f = fract(p);
+                vec2 b = (floor(p) + 0.5) * uTexel;
+                vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+                vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+                vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+                vec2 w3 = f * f * (-0.5 + 0.5 * f);
+                vec3 r = vec3(0.0);
+                for (int j = 0; j < 4; j++) {
+                    float wy = j == 0 ? w0.y : (j == 1 ? w1.y : (j == 2 ? w2.y : w3.y));
+                    float oy = float(j - 1) * uTexel.y;
+                    r += wy * (texture2D(t, b + vec2(-uTexel.x, oy)).rgb * w0.x
+                             + texture2D(t, b + vec2(0.0, oy)).rgb * w1.x
+                             + texture2D(t, b + vec2(uTexel.x, oy)).rgb * w2.x
+                             + texture2D(t, b + vec2(2.0 * uTexel.x, oy)).rgb * w3.x);
+                }
+                return clamp(r, 0.0, 1.0);
+            }
+
+            float disagreement(vec2 c, vec3 refL) {
+                vec3 d = local(uCur, c) - refL;
+                float dl = dot(d, LUMA);
+                float dc = length(d - vec3(dl));
+                float s = uSigma * 0.67;
+                return (dl * dl + 0.5 * dc * dc) / (s * s);
+            }
+
             void main() {
-                vec2 cuv = vUv + uShift;
+                vec2 cuv = vUv + fieldAt(vUv);
                 vec4 acc = texture2D(uAcc, vUv);
                 float W = acc.a * 8.0;
                 // Outside the moving frame after the shift: nothing to add.
                 if (cuv.x < 0.0 || cuv.y < 0.0 || cuv.x > 1.0 || cuv.y > 1.0) { gl_FragColor = acc; return; }
-                vec3 cur = texture2D(uCur, cuv).rgb;
-                vec3 d = local(uCur, cuv) - local(uRef, vUv);
-                // Luma and chroma disagreement, normalised by the noise level.
-                float dl = dot(d, LUMA);
-                float dc = length(d - vec3(dl));
-                float e = (dl * dl + 0.5 * dc * dc) / (uSigma * uSigma);
-                float w = exp(-0.5 * max(e - 1.0, 0.0));
+                vec3 refL = local(uRef, vUv);
+                // Per-pixel refinement of the global alignment: handheld frames also
+                // rotate slightly and have parallax, which one translation cannot
+                // absorb, so the best of five 1-px neighbours is taken. Off-centre
+                // candidates carry a small penalty so noise alone does not pull a
+                // pixel away from the global estimate.
+                vec2 best = cuv;
+                float e = disagreement(cuv, refL);
+                float t;
+                vec2 c;
+                c = cuv + vec2(uTexel.x, 0.0);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
+                c = cuv - vec2(uTexel.x, 0.0);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
+                c = cuv + vec2(0.0, uTexel.y);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
+                c = cuv - vec2(0.0, uTexel.y);  t = disagreement(c, refL) + 0.6; if (t < e) { e = t; best = c; }
+                c = cuv + uTexel;                       t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
+                c = cuv - uTexel;                       t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
+                c = cuv + vec2(uTexel.x, -uTexel.y);    t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
+                c = cuv + vec2(-uTexel.x, uTexel.y);    t = disagreement(c, refL) + 0.9; if (t < e) { e = t; best = c; }
+                vec3 cur = cubic(uCur, best);
+                // Anything clearly beyond noise falls back to the reference: a moving
+                // hand, residual misalignment. A sharp reference beats a soft average.
+                float w = exp(-2.0 * max(e - 1.5, 0.0));
                 float nW = W + w;
                 vec3 avg = (acc.rgb * W + cur * w) / nW;
                 gl_FragColor = vec4(avg, nW / 8.0);
@@ -170,7 +238,11 @@ class BurstMerge {
     }
 
     /** Folds one more frame in. [shift] from [FrameAlign.estimate] against the reference. */
-    fun add(frame: Bitmap, shift: FrameAlign.Shift, sigma: Float) {
+    fun add(frame: Bitmap, shift: FrameAlign.Shift, sigma: Float) =
+        add(frame, FrameAlign.ShiftField.uniform(shift), sigma)
+
+    /** Folds one more frame in, aligned per tile by [field]. */
+    fun add(frame: Bitmap, field: FrameAlign.ShiftField, sigma: Float) {
         if (frame.width != w || frame.height != h) return
         val tex = texture(w, h, frame)
         val dst = 1 - cur
@@ -183,7 +255,12 @@ class BurstMerge {
             GLES20.glUniform1i(GLES20.glGetUniformLocation(progAcc, name), unit)
         }
         bind(0, ref, "uRef"); bind(1, tex, "uCur"); bind(2, acc[cur], "uAcc")
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(progAcc, "uShift"), shift.dx, shift.dy)
+        val f = FloatArray(18)
+        for (k in 0 until 9) {
+            val src = if (field.n == 3) k else 0
+            f[k * 2] = field.dx[src]; f[k * 2 + 1] = field.dy[src]
+        }
+        GLES20.glUniform2fv(GLES20.glGetUniformLocation(progAcc, "uField"), 9, f, 0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(progAcc, "uTexel"), 1f / w, 1f / h)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(progAcc, "uSigma"), sigma)
         draw(progAcc)

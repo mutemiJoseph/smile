@@ -214,3 +214,19 @@ Each criterion is checked on a fixed scene set (§5), against an iPhone shot of 
   24.7 → 22.5 and 18.0 → 14.0, colour noise −20-30%, p1 10 → 3.7 and 5.4 → 1.1.
 - Not yet verified on the KM5: burst timing (hold-still window) and the merge on real
   handheld motion. Re-measure P1 (shutter to saved) with the release build.
+
+**2026-12-21 (pass 2) — after the first device test: "far from what I want"**
+- Device shot (bedroom, indoor) vs the stock camera and an iPhone-17-style rendering of the
+  same frame: Smile's photo was soft (merge blur), grainy, cream-yellow (walls R/B 1.32,
+  G/B 1.17 vs 1.20 / 1.11), with dark clothing crushed to 0/255 and dull highlights (p99 212).
+- Merge: frames are captured as JPEG bytes first (shortest hold-still), the sharpest frame
+  becomes the reference and frames >20% blurrier are dropped; alignment adds a 3x3 tile shift
+  field (follows hand-held rotation); per-pixel ±1 px refinement over 9 candidates; Catmull-Rom
+  resampling (bilinear sub-pixel fetches blurred every merge); rejection normalised to the
+  local-average noise and twice as steep. Rig, ±0.3° rotation: edge energy 0.63 → 0.91.
+  Everyday bursts are 3 frames (4 from ISO 800).
+- Tone/colour retuned on the rig against the reference (tools/rig/score.py): contrast 1.25,
+  midOut 0.225, shadow lift 0.65, highlight 0.40, black point 0.30 × p0.5 (was 0.85), scene
+  white point from the 99.5th percentile (+18% headroom), blue gain 0.95 (was 0.91),
+  saturation 1.12 + vibrance 0.35, sharpen 0.32 (merged stills; 0.6× on single frames).
+  Region error vs reference: luma 8.6 → 6.0, R/B 15% → 12%; p1/p99 0/212 → 7/242 (ref 7/239).

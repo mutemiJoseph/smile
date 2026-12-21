@@ -145,6 +145,106 @@ object FrameAlign {
         return Shift((bestDx + subX) / width, (bestDy + subY) / h, conf)
     }
 
+    /**
+     * Shift per tile, in normalised UV like [Shift], on a [n] x [n] grid of tile
+     * centres. Handheld frames rotate a little as well as translate; one global
+     * translation then leaves the corners 2-7 px out, which the merge averaged into
+     * blur. A coarse grid of local translations, interpolated across the frame,
+     * follows rotation and mild perspective (the HDR+ approach, much coarser).
+     */
+    class ShiftField(val n: Int, val dx: FloatArray, val dy: FloatArray) {
+        companion object {
+            fun uniform(s: Shift, n: Int = 3) = ShiftField(n, FloatArray(n * n) { s.dx }, FloatArray(n * n) { s.dy })
+        }
+    }
+
+    /**
+     * Refines [global] per tile at the finest pyramid level the global estimate
+     * used. A tile without enough structure (a plain wall) or whose best match is
+     * not clearly better than the global shift keeps the global shift.
+     */
+    fun estimateField(ref: Reference, moving: Bitmap, global: Shift, levels: Int = 6, n: Int = 3): ShiftField {
+        var width = BASE_W
+        for (l in 1 until levels) width *= 2
+        val (a, h) = ref.at(width)
+        val (b, _) = features(moving, width)
+        val gx = global.dx * width; val gy = global.dy * h
+        val ix = Math.round(gx); val iy = Math.round(gy)
+        val dxs = FloatArray(n * n); val dys = FloatArray(n * n)
+        val search = 5
+        for (tj in 0 until n) for (ti in 0 until n) {
+            val x0 = ti * width / n; val x1 = (ti + 1) * width / n
+            val y0 = tj * h / n; val y1 = (tj + 1) * h / n
+            var best = -Float.MAX_VALUE; var bx = ix; var by = iy
+            var sum = 0f; var cnt = 0
+            for (dy in iy - search..iy + search) for (dx in ix - search..ix + search) {
+                val sc = scoreRegion(a, b, width, h, dx, dy, x0, x1, y0, y1)
+                sum += sc; cnt++
+                if (sc > best) { best = sc; bx = dx; by = dy }
+            }
+            val atGlobal = scoreRegion(a, b, width, h, ix, iy, x0, x1, y0, y1)
+            val mean = sum / cnt.coerceAtLeast(1)
+            // Distinct peak, and genuinely better than where the global shift points.
+            // Thresholds from the rig (tools/rig/falign.py): full-resolution tile
+            // scores are small (0.05-0.6) but the true peak stands far above the mean.
+            val reliable = best > 0.05f && best - mean > 0.04f && best > atGlobal + 0.01f
+            val k = tj * n + ti
+            if (!reliable) { dxs[k] = global.dx; dys[k] = global.dy; continue }
+            fun para(m: Float, c: Float, p: Float): Float {
+                val d = m - 2 * c + p
+                return if (d < -1e-6f) (0.5f * (m - p) / d).coerceIn(-0.5f, 0.5f) else 0f
+            }
+            val sx = para(scoreRegion(a, b, width, h, bx - 1, by, x0, x1, y0, y1), best,
+                scoreRegion(a, b, width, h, bx + 1, by, x0, x1, y0, y1))
+            val sy = para(scoreRegion(a, b, width, h, bx, by - 1, x0, x1, y0, y1), best,
+                scoreRegion(a, b, width, h, bx, by + 1, x0, x1, y0, y1))
+            dxs[k] = (bx + sx) / width; dys[k] = (by + sy) / h
+        }
+        return ShiftField(n, dxs, dys)
+    }
+
+    /** [score] restricted to the reference region [x0, x1) x [y0, y1). */
+    private fun scoreRegion(a: FloatArray, b: FloatArray, w: Int, h: Int, dx: Int, dy: Int,
+                            x0: Int, x1: Int, y0: Int, y1: Int): Float {
+        var sum = 0f; var n = 0
+        val m = 2
+        for (j in maxOf(y0, m) until minOf(y1, h - m)) {
+            val jb = j + dy
+            if (jb < 0 || jb >= h) continue
+            for (i in maxOf(x0, m) until minOf(x1, w - m)) {
+                val ib = i + dx
+                if (ib < 0 || ib >= w) continue
+                sum += a[j * w + i] * b[jb * w + ib]; n++
+            }
+        }
+        return if (n > 0) sum / n else -1f
+    }
+
+    /**
+     * Sharpness of a frame: mean absolute Laplacian of luma over the central half,
+     * at reduced size. Used to pick the burst's reference (the frame with the least
+     * hand-shake blur) and to drop frames that are visibly blurred.
+     */
+    fun sharpness(bmp: Bitmap, width: Int = 768): Float {
+        val h = (bmp.height.toLong() * width / bmp.width).toInt().coerceAtLeast(3)
+        val small = Bitmap.createScaledBitmap(bmp, width, h, true)
+        val px = IntArray(width * h)
+        small.getPixels(px, 0, width, 0, 0, width, h)
+        if (small !== bmp) small.recycle()
+        val y = FloatArray(width * h)
+        for (i in px.indices) {
+            val p = px[i]
+            y[i] = 0.2126f * ((p shr 16) and 0xFF) + 0.7152f * ((p shr 8) and 0xFF) + 0.0722f * (p and 0xFF)
+        }
+        var sum = 0.0; var n = 0
+        for (j in h / 4 until h * 3 / 4) for (i in width / 4 until width * 3 / 4) {
+            val c = y[j * width + i]
+            val lap = 4 * c - y[j * width + i - 1] - y[j * width + i + 1] - y[(j - 1) * width + i] - y[(j + 1) * width + i]
+            sum += abs(lap); n++
+        }
+        return (sum / n.coerceAtLeast(1)).toFloat()
+    }
+
     /** Human-readable, in pixels of the full-resolution frame. */
     fun describe(s: Shift, fullWidth: Int, fullHeight: Int) =
         "%+.0f,%+.0f px (conf %.2f)".format(

@@ -290,11 +290,18 @@ class GlPassthroughProcessor : SurfaceProcessor {
         // Brightening is a real exposure gain; dimming keeps only a small global cut
         // (the rest is the highlight-preserving sink in the shader).
         val userExp = if (userEv >= 0f) userEv else userEv * 0.2f
+        val ev = pe.tone.exposureEv + (if (autoKey) q(wb.exposureEv, 0.05f) else 0f) + userExp
+        // White point from the scene's own highlights (see ToneCurve.Shape.white):
+        // the brightest real content lands just under white, with ~10% headroom
+        // for the shoulder. Only with auto exposure; Pro's manual exposure keeps
+        // the fixed mapping so its ISO and shutter mean what they say.
+        val white = if (autoKey) q(wb.highLevel * Math.pow(2.0, ev.toDouble()).toFloat() * 1.18f, 0.01f) else 0f
         return pe.copy(tone = pe.tone.copy(
             gainR = if (autoWhiteBalance) pe.tone.gainR * q(wb.gainR, 0.004f) else pe.tone.gainR,
             gainB = if (autoWhiteBalance) pe.tone.gainB * q(wb.gainB, 0.004f) else pe.tone.gainB,
-            exposureEv = pe.tone.exposureEv + (if (autoKey) q(wb.exposureEv, 0.05f) else 0f) + userExp,
+            exposureEv = ev,
             blackPoint = q(wb.blackPoint, 0.0005f),
+            white = white,
         ))
     }
 
@@ -315,6 +322,13 @@ class GlPassthroughProcessor : SurfaceProcessor {
         stillFrames >= 3 -> 1.0f
         stillFrames == 2 -> 0.8f
         else -> 0.35f                // a lone frame: definition would mostly lift grain
+    }
+
+    /** Share of the 1-px sharpen: full on merged stills, less where grain is high. */
+    private fun sharpenScale(): Float = when {
+        !renderingStill -> 0.8f
+        stillFrames >= 2 -> 1.0f
+        else -> 0.6f
     }
 
     /** Luma noise floor (display units) for the current ISO. */
@@ -613,7 +627,7 @@ class GlPassthroughProcessor : SurfaceProcessor {
         GLES20.glUniform1f(p.uniforms["uLtmShadow"]!!, q.ltmShadow)
         GLES20.glUniform1f(p.uniforms["uLtmHighlight"]!!, q.ltmHighlight)
         GLES20.glUniform1f(p.uniforms["uClarity"]!!, q.clarity)
-        GLES20.glUniform1f(p.uniforms["uSharpen"]!!, q.sharpen)
+        GLES20.glUniform1f(p.uniforms["uSharpen"]!!, q.sharpen * sharpenScale())
         GLES20.glUniform1f(p.uniforms["uDefinition"]!!, q.definition * detailScale())
         GLES20.glUniform1f(p.uniforms["uVibrance"]!!, q.vibrance)
         GLES20.glUniform1f(p.uniforms["uNoise"]!!, noiseFloor())
@@ -793,6 +807,12 @@ class GlPassthroughProcessor : SurfaceProcessor {
     suspend fun mergeAdd(frame: Bitmap, shift: FrameAlign.Shift, sigma: Float) = onGl {
         EGL14.eglMakeCurrent(eglDisplay, pbuffer, pbuffer, eglContext)
         burst.add(frame, shift, sigma)
+    }
+
+    /** Burst step 2, aligned per tile. */
+    suspend fun mergeAdd(frame: Bitmap, field: FrameAlign.ShiftField, sigma: Float) = onGl {
+        EGL14.eglMakeCurrent(eglDisplay, pbuffer, pbuffer, eglContext)
+        burst.add(frame, field, sigma)
     }
 
     /** Night burst, step 3: the merged frame, ready for [processStill]. */

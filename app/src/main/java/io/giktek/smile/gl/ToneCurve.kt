@@ -38,10 +38,12 @@ object ToneCurve {
         /** Curve contrast. >1 steepens midtones; the toe stays finite. */
         // v3 calibration (tools/sim/look_v3.py): a real S-curve. iPhone luma spread
         // measures 60-68; v2 at 1.20 sat at ~51 and read flat.
-        // Dec 2026: 1.26 -> 1.38 together with a weaker local shadow lift. The
-        // 1.26 curve plus the lift left blacks at p1 10-14/255 and read hazy next
-        // to an iPhone; 1.38 gives real blacks (p1 ~3-5) with mids unchanged.
-        val contrast: Float = 1.38f,
+        // Dec 21 2026, second pass: 1.25. The first pass (1.38) crushed dark
+        // clothing to black on a real indoor shot; tuned with tools/rig against an
+        // iPhone-style rendering of the same bedroom (dark clothes 42/255, walls
+        // ~210, p1 7, p99 239), together with the scene white point and the
+        // gentler black level in WhiteBalance.
+        val contrast: Float = 1.25f,
         /** Shoulder strength. <1 lengthens the highlight roll-off. */
         val shoulder: Float = 0.86f,
         /**
@@ -54,11 +56,18 @@ object ToneCurve {
          */
         // Re-tuned with exposure now set per scene: midOut no longer has to fake
         // brightness for dim frames, so it sits where it looks right in daylight.
-        val midOut: Float = 0.245f,
+        val midOut: Float = 0.225f,
         /** Per-channel gain for white balance, in linear light. */
         val gainR: Float = 1f,
         val gainG: Float = 1f,
         val gainB: Float = 1f,
+        /**
+         * Linear value (after exposure) that maps to display white; 0 = the brightest
+         * possible capture value (2^exposureEv). Set per scene from the frame's own
+         * highlights, so a scene whose brightest surface is a white wall renders it
+         * near white rather than dull grey, while a lamp in frame still rolls off.
+         */
+        val white: Float = 0f,
     ) {
         companion object {
             val NEUTRAL = Shape(exposureEv = 0f, contrast = 1f, shoulder = 1f, midOut = 0.18f)
@@ -69,7 +78,9 @@ object ToneCurve {
              * That is blue pulled down, not red pushed up, which is why it reads
              * sunny rather than orange.
              */
-            val BASELINE = Shape(gainR = 1.015f, gainG = 1.0f, gainB = 0.91f)
+            // Blue 0.91 -> 0.95: on device the walls of an indoor shot came out
+            // cream-yellow (R/B 1.32, G/B 1.17) against the reference's 1.20 / 1.11.
+            val BASELINE = Shape(gainR = 1.015f, gainG = 1.0f, gainB = 0.95f)
         }
     }
 
@@ -93,7 +104,10 @@ object ToneCurve {
      * white. Anchored at 2^ev, the brightest captured value still lands at 1 and the
      * shoulder rolls the pushed highlights off instead.
      */
-    private fun whiteFor(shape: Shape) = 2.0.pow(shape.exposureEv.toDouble()).coerceAtLeast(1.0)
+    private fun whiteFor(shape: Shape): Double {
+        val full = 2.0.pow(shape.exposureEv.toDouble()).coerceAtLeast(1.0)
+        return if (shape.white > 0f) shape.white.toDouble().coerceIn(0.45, full) else full
+    }
 
     private fun coefficients(contrast: Double, shoulder: Double, midOut: Double, white: Double): Pair<Double, Double> {
         val ia = MID_IN.pow(contrast)

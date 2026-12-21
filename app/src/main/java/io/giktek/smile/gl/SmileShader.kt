@@ -45,9 +45,12 @@ object SmileShader {
          * ([satShadow], [satHigh]), the iPhone's measured chroma-by-tone profile;
          * 0 is monochrome.
          */
-        val saturation: Float = 1.0f,
+        // 1.0 -> 1.12 (Dec 21): the iPhone-style reference renders wood, red check
+        // and blue fabric far richer than this HAL; skin is protected by keeping
+        // the extra in vibrance, which skips skin hues.
+        val saturation: Float = 1.12f,
         /** Shadow saturation relative to the baseline: shadows stay near neutral. */
-        val satShadow: Float = 0.55f,
+        val satShadow: Float = 0.70f,
         /**
          * Highlight saturation relative to the baseline. 1.0: bright areas KEEP their
          * colour. At 0.80 a sunlit cream wall went grey - the opposite of the iPhone,
@@ -90,24 +93,26 @@ object SmileShader {
         // 0.20 -> 0.26 (Dec 2026 pass): with deeper blacks and multi-frame capture
         // the image can carry more depth without lifting noise; verified on the
         // floor and arm captures with tools/rig.
-        val clarity: Float = 0.26f,
+        val clarity: Float = 0.16f,
         /**
          * Fine sharpening on luma, gated by the noise floor so it lifts edges and
          * texture but not grain. The iPhone's crispness is mostly this, done well.
          */
-        val sharpen: Float = 0.14f,
+        // 0.14 -> 0.32: one restrained unsharp at ~1 px, still gated by the
+        // noise floor; full strength on merged stills only (detailScale).
+        val sharpen: Float = 0.32f,
         /**
          * Micro-contrast in the 1-3 px band: the iPhone's "definition". Strongest on
          * multi-frame stills, where the noise it would otherwise lift has been
          * averaged away; single frames and the viewfinder get a reduced share
          * (see GlPassthroughProcessor.detailScale).
          */
-        val definition: Float = 0.45f,
+        val definition: Float = 0.35f,
         /**
          * Saturation for muted colours only, with skin and near-greys protected.
          * Rich colour without the orange-skin, clipped-red look of a flat boost.
          */
-        val vibrance: Float = 0.20f,
+        val vibrance: Float = 0.35f,
         /**
          * Chroma noise reduction, 0..1. Safe to run strong: chroma acuity is low,
          * and coloured speckle is the most recognisable "cheap phone" artifact.
@@ -128,14 +133,17 @@ object SmileShader {
          */
         // 0.45 -> 0.28: the stronger lift greyed dark clothing, hair and shoes into
         // a milky veil. The iPhone keeps real blacks and lifts faces, not everything.
-        val ltmShadow: Float = 0.28f,
+        // Second pass: 0.65. Dark clothes, furniture and corners are lifted to
+        // where the reference shows them (detail visible, still dark); the black
+        // level, not the local lift, keeps blacks black.
+        val ltmShadow: Float = 0.65f,
         /**
          * How hard bright regions are pulled down. Deliberately much weaker than
          * the shadow lift: measured at 0.30 this compressed p95 by 24 levels and
          * p99 by 29, which is the "flat, unrealistic-looking spots in the brightest
          * parts" artifact labs penalise. Highlights want roll-off, not flattening.
          */
-        val ltmHighlight: Float = 0.30f,
+        val ltmHighlight: Float = 0.40f,
         val enabled: Boolean = true,
     ) {
         companion object {
