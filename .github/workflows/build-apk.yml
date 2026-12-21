@@ -5,6 +5,9 @@ on:
     branches: [ quality-pass ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -43,3 +46,17 @@ jobs:
           name: smile-apk
           path: out/smile-quality-pass.apk
           retention-days: 14
+
+      # Also publish the APK to a separate branch, so it can be fetched with plain git
+      # (artifact downloads need a browser session). Never touches the source branches.
+      - name: Publish APK to quality-pass-apk branch
+        run: |
+          mkdir -p /tmp/pub && cd /tmp/pub
+          git init -q -b quality-pass-apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp "$GITHUB_WORKSPACE/out/smile-quality-pass.apk" .
+          sha256sum smile-quality-pass.apk > smile-quality-pass.apk.sha256
+          echo "Built from ${GITHUB_SHA} by run ${GITHUB_RUN_ID}" > BUILD.txt
+          git add -A && git commit -q -m "APK from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" quality-pass-apk

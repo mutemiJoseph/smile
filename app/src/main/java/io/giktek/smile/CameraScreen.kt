@@ -625,7 +625,7 @@ fun CameraScreen(
                     refPyramid = pyr
                     chain = scope.async { prev?.await(); pyr.await(); Unit }.also { pending.addLast(it) }
                 } else {
-                    val prev = chain; val pyrJob = refPyramid!!
+                    val prev = chain; val pyrJob = refPyramid
                     chain = scope.async(kotlinx.coroutines.Dispatchers.Default) {
                         val f = BitmapFactory.decodeByteArray(jpeg.first, 0, jpeg.first.size) ?: return@async Unit
                         val pyr = pyrJob.await()
